@@ -905,7 +905,7 @@ function shell(ruta) {
     </aside>
     <div style="min-width:0">
       <header class="top"><img class="marca-m" src="logo-negro.png" alt="Lucciano's"><div class="crumbs">${ruta.miga}</div>
-        <label class="buscar">${ICO.search}<input id="buscar-global" placeholder="Buscar comercio, CUIT o #número…" aria-label="Buscar"><kbd>Ctrl K</kbd></label>
+        <label class="buscar">${ICO.search}<input id="buscar-global" placeholder="Buscar…" aria-label="Buscar comercio, CUIT o #número (Ctrl K)" title="Buscar comercio, CUIT o #número (Ctrl K)"></label>
         <button class="ibtn" id="b-actualizar" title="Actualizar" aria-label="Actualizar">${ICO.refresh}</button></header>
       <main id="vista" class="entra"><div class="vacio"><span class="cargando"></span></div></main>
     </div></div>
