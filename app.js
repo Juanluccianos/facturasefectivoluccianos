@@ -1677,15 +1677,20 @@ function pintarResumen(el, r) {
       <div class="kpi"><div class="et">Van por asiento</div><div class="val">${T.sin_comprobante}</div><div class="sub">intereses, sellos, sin factura</div></div>
     </div>
     <div class="seg" id="seg-mov">${[['pendiente', 'Faltan comprobantes'], ['todos', 'Todos'], ['conciliado', 'Con comprobante'], ['sin_comprobante', 'Por asiento']].map(([k, t]) => `<button data-f="${k}" class="${k === filtro ? 'on' : ''}">${t}</button>`).join('')}</div>
-    <div class="panel"><div class="tabla-wrap"><table><thead><tr><th>Fecha</th><th>Consumo</th><th class="num">Importe</th><th>Estado</th><th>Comprobante</th><th></th></tr></thead><tbody id="tb-mov"></tbody></table></div></div>`;
+    ${Object.keys(r.propuestas || {}).length ? `<div class="aviso-prop">${ICO.check}<span><b>${Object.keys(r.propuestas).length} consumo(s) con propuesta</b>: varios tickets del mismo comercio y día, o un descuento de hasta 10%. Revisala y tocá <b>Vincular</b>.</span></div>` : ''}
+    <div class="panel"><div class="tabla-wrap"><table><thead><tr><th>Fecha</th><th>Consumo</th><th class="num">Importe</th><th>Estado</th><th>Comprobante</th><th></th></tr></thead><tbody id="tb-mov"></tbody></table></div></div>
+    ${panelDiferencias(r)}`;
+  const P = r.propuestas || {};
   const pintarFilas = () => {
     const ms = r.movimientos.filter(m => filtro === 'todos' || m.estado === filtro);
     $('#tb-mov').innerHTML = ms.map(m => `<tr data-mov="${m.id}">
       <td class="mono">${fmtF(m.fecha)}</td>
-      <td><b>${esc(m.descripcion)}</b>${m.cuota ? `<small class="sub-celda">cuota ${esc(m.cuota)}</small>` : ''}${m.nota ? `<small class="sub-celda">${esc(m.nota)}</small>` : ''}</td>
+      <td><b>${esc(m.descripcion)}</b>${m.cuota ? `<small class="sub-celda">cuota ${esc(m.cuota)}</small>` : ''}${m.nota ? `<small class="sub-celda">${esc(m.nota)}</small>` : ''}${abierto && P[m.id] ? propuestaHtml(m, P[m.id]) : ''}</td>
       <td class="num"><b class="${m.importe < 0 ? 'txt-neg' : ''}">${m.moneda === 'USD' ? 'USD ' + fmtNum.format(m.importe) : $$m(m.importe)}</b></td>
       <td>${badgeMov(m.estado)}${m.conciliado_por === 'auto' ? '<small class="sub-celda">cruzado solo</small>' : ''}</td>
-      <td>${m.comprobante_id ? `<a href="#/comprobante/${m.comprobante_id}">#${m.comprobante_id} ${esc(m.razon_social_emisor || '')}</a><small class="sub-celda">${fmtF(m.cbte_fecha)} · ${$$m(m.cbte_total)}</small>` : '—'}</td>
+      <td>${m.comprobante_id ? `<a href="#/comprobante/${m.comprobante_id}">#${m.comprobante_id} ${esc(m.razon_social_emisor || '')}</a><small class="sub-celda">${fmtF(m.cbte_fecha)} · ${$$m(m.cbte_total)}</small>` : '—'}
+        ${(m.extras || []).map(x => `<small class="sub-celda">+ <a href="#/comprobante/${x.id}">#${x.id}</a> · ${$$m(x.total)}</small>`).join('')}
+        ${Math.abs(Number(m.diferencia) || 0) >= 1 ? `<span class="badge ${m.diferencia > 0 ? 'b-acc' : 'b-warn'}" title="Ticket − pagado">${m.diferencia > 0 ? 'Descuento' : 'Pagado de más'} ${$$m(Math.abs(m.diferencia))}</span>` : ''}</td>
       <td><div class="acciones acc-mov">${abierto ? (m.estado === 'pendiente' ? `<button class="btn btn-chico btn-acento" data-subir="${m.id}">${ICO.camara}Cargar</button><button class="btn btn-chico" data-vincular="${m.id}">Vincular</button><button class="btn btn-chico btn-ghost" data-asiento="${m.id}">Asiento</button>`
         : (m.tipo === 'consumo' || m.estado === 'sin_comprobante' ? `<button class="btn btn-chico btn-ghost" data-pend="${m.id}">Deshacer</button>` : '')) : ''}</div></td></tr>`).join('') || `<tr><td colspan="6" class="vacio">${filtro === 'pendiente' ? '<span class="grande">Todo conciliado</span>Cada consumo tiene su comprobante o va por asiento.' : 'Nada para mostrar.'}</td></tr>`;
     const recargar = (n) => { r = n; pintarResumen(el, n); };
@@ -1694,6 +1699,12 @@ function pintarResumen(el, r) {
       iniciarCarga(tipo, { medio: 'tc', movimiento_id: Number(b.dataset.subir), alTerminar: async (cid) => { recargar(await api('/api/resumenes/' + R.id)); if (cid) toast(`Cargado como #${cid} y vinculado`); } });
     });
     $$('[data-vincular]', el).forEach(b => b.onclick = () => modalVincular(Number(b.dataset.vincular), async (n) => recargar(n)));
+    // Propuesta (varios tickets del mismo comercio y día, o descuento): se confirma con un clic
+    $$('[data-prop]', el).forEach(b => b.onclick = () => conBoton(b, async () => {
+      const p = P[b.dataset.prop];
+      recargar(await api('/api/movimientos/' + b.dataset.prop, { method: 'POST', body: { accion: 'vincular', comprobante_ids: p.ids } }));
+      toast(p.diferencia ? `Vinculado. Diferencia de ${$$m(Math.abs(p.diferencia))} anotada para Cata` : 'Vinculado');
+    }));
     $$('[data-asiento]', el).forEach(b => b.onclick = async () => { const nota = await pedirTexto({ titulo: 'Va por asiento', etiqueta: 'Motivo', valor: 'Sin factura: va por asiento', boton: 'Guardar', minimo: 3 }); if (nota) conBoton(b, async () => recargar(await api('/api/movimientos/' + b.dataset.asiento, { method: 'POST', body: { accion: 'sin_comprobante', nota } }))); });
     $$('[data-pend]', el).forEach(b => b.onclick = () => conBoton(b, async () => recargar(await api('/api/movimientos/' + b.dataset.pend, { method: 'POST', body: { accion: 'pendiente' } }))));
   };
@@ -1705,10 +1716,45 @@ function pintarResumen(el, r) {
   bb('#b-reabrir', async () => pintarResumen(el, await api(`/api/resumenes/${R.id}/reabrir`, { method: 'POST' })));
   bb('#b-releer-res', async () => pintarResumen(el, await api(`/api/resumenes/${R.id}/releer`, { method: 'POST', body: { forzar: true } })));
   bb('#b-ver-pdf', async () => { const w = window.open('', '_blank'); const res = await api(`/api/resumenes/${R.id}/archivo`, { raw: true }); const u = URL.createObjectURL(await res.blob()); if (w) w.location = u; else location.href = u; });
+  const difs = r.movimientos.filter(m => m.estado === 'conciliado' && Math.abs(Number(m.diferencia) || 0) >= 1);
+  const filaDif = (m) => [m.fecha || '', m.descripcion, [m.comprobante_id, ...(m.extras || []).map(x => x.id)].filter(Boolean).map(i => '#' + i).join(' + '), m.razon_social_emisor || '', r2c(Number(m.cbte_total || 0) + (m.extras || []).reduce((a, x) => a + Number(x.total || 0), 0)), r2c(Number(m.cbte_total || 0) + (m.extras || []).reduce((a, x) => a + Number(x.total || 0), 0) - m.diferencia), r2c(m.diferencia), m.diferencia > 0 ? 'Descuentos' : 'Fletes'];
+  if ($('#b-dif-csv')) $('#b-dif-csv').onclick = () => descargarCsv(`diferencias_resumen_${R.id}_${R.fecha_cierre || ''}.csv`, [
+    ['Fecha', 'Consumo', 'Comprobante(s)', 'Comercio', 'Ticket', 'Pagado', 'Diferencia', 'Cuenta'], ...difs.map(filaDif),
+    [], ['', '', '', '', '', 'Descuentos', r2c(r.diferencias.descuentos), ''], ['', '', '', '', '', 'Pagado de más', r2c(-r.diferencias.de_mas), ''], ['', '', '', '', '', 'Neto', r2c(r.diferencias.neto), r.diferencias.neto >= 0 ? 'Descuentos' : 'Fletes']]);
+  if ($('#b-dif-copiar')) $('#b-dif-copiar').onclick = async () => {
+    const txt = [`Diferencias del resumen ${[R.banco, R.tarjeta].filter(Boolean).join(' ')} (cierre ${fmtF(R.fecha_cierre)}):`,
+      ...difs.map(m => `· ${fmtF(m.fecha)} ${m.descripcion} — ${[m.comprobante_id, ...(m.extras || []).map(x => x.id)].map(i => '#' + i).join(' + ')} — ${m.diferencia > 0 ? 'descuento' : 'pagado de más'} ${$$m(Math.abs(m.diferencia))}`),
+      `Neto: ${$$m(Math.abs(r.diferencias.neto))} a ${r.diferencias.neto >= 0 ? 'descuentos' : 'fletes'}.`].join('\n');
+    try { await navigator.clipboard.writeText(txt); toast('Copiado: pegáselo a Cata'); } catch (e) { toast('No se pudo copiar', true); }
+  };
   $('#b-csv-res').onclick = () => descargarCsv(`resumen_${R.id}_${R.fecha_cierre || ''}.csv`, [
     ['Fecha', 'Descripción', 'Cuota', 'Moneda', 'Importe', 'Tipo', 'Estado', 'Comprobante', 'Comercio', 'Nota'],
     ...r.movimientos.map(m => [m.fecha || '', m.descripcion, m.cuota || '', m.moneda, String(m.importe).replace('.', ','), m.tipo, (EST_MOV[m.estado] || [m.estado])[0], m.comprobante_id || '', m.razon_social_emisor || '', m.nota || '']),
   ]);
+}
+
+const r2c = (n) => String(Math.round(Number(n) * 100) / 100).replace('.', ',');
+function propuestaHtml(m, p) {
+  const tickets = p.tickets.map(t => $$m(t.total)).join(' + ');
+  const que = p.tipo === 'descuento' ? `Ticket #${p.ids[0]} de ${esc(p.tickets[0].comercio || '')} por ${$$m(p.ticket)}`
+    : `${p.ids.length} tickets de ${esc(p.tickets[0].comercio || 'el mismo comercio')} del ${fmtF(p.tickets[0].fecha)} (${tickets})`;
+  const dif = p.diferencia ? ` · <b>descuento ${$$m(p.diferencia)}</b>` : '';
+  return `<div class="prop-mov"><span><b>Propuesta:</b> ${que}${dif}</span><button class="btn btn-chico btn-acento" data-prop="${m.id}">Vincular</button></div>`;
+}
+function panelDiferencias(r) {
+  const D = r.diferencias;
+  if (!D || !D.cantidad) return '';
+  const filas = r.movimientos.filter(m => m.estado === 'conciliado' && Math.abs(Number(m.diferencia) || 0) >= 1);
+  return `<h3 class="dif-t">Diferencias para Cata</h3>
+    <div class="panel"><div class="panel-pad" style="display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between">
+      <p style="margin:0">El gasto se cargó por lo que dice cada ticket. Diferencia neta del resumen: <b>${$$m(Math.abs(D.neto))}</b> a <b>${D.neto >= 0 ? 'descuentos' : 'fletes'}</b>
+        <span class="muted">(descuentos ${$$m(D.descuentos)}${D.de_mas ? ` − pagado de más ${$$m(D.de_mas)}` : ''})</span></p>
+      <span class="acciones"><button class="btn btn-chico" id="b-dif-copiar">Copiar para Cata</button><button class="btn btn-chico" id="b-dif-csv">Excel</button></span></div>
+      <div class="tabla-wrap"><table><thead><tr><th>Fecha</th><th>Consumo</th><th>Comprobante(s)</th><th class="num">Ticket</th><th class="num">Pagado</th><th class="num">Diferencia</th><th>Va a</th></tr></thead><tbody>
+      ${filas.map(m => { const t = Number(m.cbte_total || 0) + (m.extras || []).reduce((a, x) => a + Number(x.total || 0), 0); return `<tr><td class="mono">${fmtF(m.fecha)}</td><td>${esc(m.descripcion)}</td>
+        <td>${[m.comprobante_id, ...(m.extras || []).map(x => x.id)].map(i => `<a href="#/comprobante/${i}">#${i}</a>`).join(' + ')}</td>
+        <td class="num">${$$m(t)}</td><td class="num">${$$m(t - m.diferencia)}</td><td class="num"><b class="${m.diferencia > 0 ? 'txt-pos' : 'txt-neg'}">${$$m(m.diferencia)}</b></td><td>${m.diferencia > 0 ? 'Descuentos' : 'Fletes'}</td></tr>`; }).join('')}
+      </tbody></table></div></div>`;
 }
 
 function elegirTipoCarga() {
@@ -1727,15 +1773,36 @@ function elegirTipoCarga() {
 async function modalVincular(movId, alTerminar) {
   const r = await api(`/api/movimientos/${movId}/candidatos`);
   const m = r.movimiento;
-  modal(`<h2>Vincular comprobante</h2><p class="muted">Consumo: <b>${esc(m.descripcion)}</b> · ${fmtF(m.fecha)} · ${m.moneda === 'USD' ? 'USD ' + fmtNum.format(m.importe) : $$m(m.importe)}</p>
+  const cuota = String(m.cuota || '').match(/(\d+)\s*\/\s*(\d+)/);
+  const pagado = Math.abs(m.importe) * (cuota ? Number(cuota[2]) : 1);
+  const usd = m.moneda === 'USD';
+  const plata = (n) => usd ? 'USD ' + fmtNum.format(n) : $$m(n);
+  modal(`<h2>Vincular comprobante</h2><p class="muted">Consumo: <b>${esc(m.descripcion)}</b> · ${fmtF(m.fecha)} · ${plata(m.importe)}${cuota ? ` (cuota ${esc(m.cuota)}: compra de ${plata(pagado)})` : ''}</p>
+    <p class="ayuda" style="margin-top:-6px">Si el comercio hizo la factura en varios tickets, tildá todos. Si se pagó menos que el ticket (cupón), vinculalo igual: la diferencia queda anotada para Cata.</p>
     <input id="q-vinc" placeholder="Filtrar por comercio o importe" style="margin-bottom:10px">
-    <div class="tabla-wrap tabla-scroll" style="max-height:50vh"><table><tbody id="tb-vinc">${r.candidatos.map(c => `<tr class="click" data-c="${c.id}" data-txt="${esc((nombreProv(c) + ' ' + c.total).toLowerCase())}"><td>${badgeMedio(c.medio_pago)}</td><td><b>${esc(nombreProv(c))}</b><small class="sub-celda">#${c.id} · ${badgeEstado(c.estado)}</small></td><td class="mono">${fmtF(c.fecha_emision)}</td><td class="num"><b>${$$m(c.total)}</b></td></tr>`).join('') || '<tr><td class="vacio">No hay comprobantes sin vincular.</td></tr>'}</tbody></table></div>`, {
+    <div class="tabla-wrap tabla-scroll" style="max-height:46vh"><table><tbody id="tb-vinc">${r.candidatos.map(c => `<tr class="click" data-c="${c.id}" data-total="${Number(c.total) || 0}" data-txt="${esc((nombreProv(c) + ' ' + c.total).toLowerCase())}"><td><input type="checkbox" aria-label="Elegir"></td><td>${badgeMedio(c.medio_pago)}</td><td><b>${esc(nombreProv(c))}</b><small class="sub-celda">#${c.id} · ${badgeEstado(c.estado)}</small></td><td class="mono">${fmtF(c.fecha_emision)}</td><td class="num"><b>${$$m(c.total)}</b></td></tr>`).join('') || '<tr><td class="vacio">No hay comprobantes sin vincular.</td></tr>'}</tbody></table></div>
+    <div class="vinc-pie"><span id="vinc-suma" class="muted">Elegí uno o más tickets.</span><button class="btn btn-acento" id="b-vinc" disabled>Vincular</button></div>`, {
     ancho: true,
     alMontar: (el, cerrar) => {
       $('#q-vinc', el).oninput = (e) => { const q = e.target.value.toLowerCase(); $$('#tb-vinc tr[data-c]', el).forEach(tr => tr.classList.toggle('hidden', !tr.dataset.txt.includes(q))); };
-      $$('tr[data-c]', el).forEach(tr => tr.onclick = async () => {
-        try { const n = await api('/api/movimientos/' + movId, { method: 'POST', body: { accion: 'vincular', comprobante_id: Number(tr.dataset.c) } }); cerrar(); toast('Vinculado'); alTerminar(n); }
-        catch (e) { toast(e.message, true); }
+      const sel = [];
+      const pintar = () => {
+        const ticket = sel.reduce((a, id) => a + Number($(`tr[data-c="${id}"]`, el).dataset.total), 0);
+        const dif = Math.round((ticket - pagado) * 100) / 100;
+        $('#b-vinc', el).disabled = !sel.length;
+        $('#b-vinc', el).textContent = sel.length > 1 ? `Vincular ${sel.length} tickets` : 'Vincular';
+        $('#vinc-suma', el).innerHTML = !sel.length ? 'Elegí uno o más tickets.' : `Ticket${sel.length > 1 ? 's' : ''} ${$$m(ticket)} · pagado ${plata(pagado)} · ${Math.abs(dif) < 1 ? '<b class="txt-pos">coincide</b>'
+          : dif > 0 ? `<b class="${dif <= ticket * 0.10 ? 'txt-pos' : 'txt-alerta'}">descuento ${$$m(dif)}</b>${dif > ticket * 0.10 ? ' (más del 10%: revisalo)' : ''}` : `<b class="txt-alerta">se pagó ${$$m(-dif)} de más</b>`}`;
+      };
+      $$('tr[data-c]', el).forEach(tr => tr.onclick = (e) => {
+        const cb = $('input', tr); if (e.target !== cb) cb.checked = !cb.checked;
+        const id = Number(tr.dataset.c), k = sel.indexOf(id);
+        if (cb.checked && k < 0) sel.push(id); if (!cb.checked && k >= 0) sel.splice(k, 1);
+        tr.classList.toggle('sel', cb.checked); pintar();
+      });
+      $('#b-vinc', el).onclick = () => conBoton($('#b-vinc', el), async () => {
+        const n = await api('/api/movimientos/' + movId, { method: 'POST', body: { accion: 'vincular', comprobante_ids: sel } });
+        cerrar(); toast('Vinculado'); alTerminar(n);
       });
     },
   });
@@ -1910,6 +1977,7 @@ async function vistaGuia(el) {
       <p><b>1.</b> En "Resúmenes y conciliación" subí el PDF del resumen.</p>
       <p><b>2.</b> La app lista cada consumo y lo cruza solo con los comprobantes de tarjeta por importe y fecha.</p>
       <p><b>3.</b> En "Faltan comprobantes" quedan los que no tienen factura: cargala desde ahí mismo ("Cargar"), vinculá una ya cargada o marcala "Asiento" si no tiene factura.</p>
+      <p><b>Varios tickets o descuento.</b> Si el comercio hizo la factura en varios tickets (mismo comercio y día), o se pagó menos que el ticket por un cupón, la app lo propone en el consumo: revisalo y tocá <b>Vincular</b>. A mano, en "Vincular" podés tildar varios tickets. El gasto va por lo que dice cada ticket; la diferencia queda en "Diferencias para Cata", neteada (si se pagó menos, a descuentos; si se pagó más, a fletes), con <b>Copiar para Cata</b> y Excel.</p>
       <p><b>4.</b> Intereses, sellos y percepciones del banco se marcan solos como "Va por asiento". Las cuotas 2 en adelante no se cruzan (la factura va con la primera).</p>
       <p class="muted">Cuando no quede nada pendiente, cerrá el resumen.</p>
     </div></div>`;

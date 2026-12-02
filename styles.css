@@ -764,3 +764,14 @@ th.ordenable[data-dir="asc"]::after { content: '↑'; opacity: .9; color: var(--
   .tabla-wrap:not(.tabla-scroll):has(> table > tbody > tr:nth-child(13)) { max-height: 72dvh; overflow: auto; overscroll-behavior: contain; }
   .tabla-wrap:not(.tabla-scroll):has(> table > tbody > tr:nth-child(13)) > table > thead th { position: sticky; top: 0; z-index: 3; box-shadow: inset 0 -1px 0 var(--line); }
 }
+
+/* ---------- 1.10: varios tickets por consumo y descuentos ---------- */
+.prop-mov { display: flex; align-items: center; gap: 10px; margin-top: 6px; padding: 6px 8px 6px 10px; border-radius: 8px; background: var(--accent-soft); font-size: 12.5px; }
+.prop-mov span { flex: 1; min-width: 0; }
+.aviso-prop { display: flex; align-items: center; gap: 10px; margin: 0 0 12px; padding: 10px 14px; border-radius: 12px; background: var(--accent-soft); font-size: 13.5px; }
+.aviso-prop svg { width: 18px; height: 18px; flex: none; color: var(--accent-ink, var(--accent)); }
+.vinc-pie { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 12px; flex-wrap: wrap; }
+#tb-vinc tr.sel { background: var(--accent-soft); }
+
+.txt-alerta { color: var(--warn, #b26a00); }
+.dif-t { margin: 26px 0 10px; font-size: 12px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--muted, #6b6a64); }
