@@ -775,3 +775,18 @@ th.ordenable[data-dir="asc"]::after { content: '↑'; opacity: .9; color: var(--
 
 .txt-alerta { color: var(--warn, #b26a00); }
 .dif-t { margin: 26px 0 10px; font-size: 12px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--muted, #6b6a64); }
+
+
+/* ---------- Pantallas de notebook (2026-12-07): nada se sale de su recuadro ----------
+   Regla para todas las apps: cada pantalla se prueba también a 1350 y 1280 px de ancho. */
+.kpi { container-type: inline-size; }
+.kpi .val { font-size: clamp(17px, 12cqi, 26px); white-space: nowrap; }
+@media (min-width: 861px) {
+  header.top .crumbs { flex: 0 0 auto; max-width: 55%; }
+  header.top .buscar { width: auto; flex: 0 1 340px; min-width: 160px; }
+}
+@media (min-width: 861px) and (max-width: 1500px) {
+  th, td { padding-left: 7px; padding-right: 7px; }
+  td.mono, td .mono { white-space: normal; overflow-wrap: anywhere; }
+  td .badge { white-space: normal; }
+}
