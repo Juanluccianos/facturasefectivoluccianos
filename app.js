@@ -720,7 +720,9 @@ async function vistaEscaneo() {
     $('#esc-botones').classList.toggle('sin-local', !ok);
     if (ok) guardarUltimoLocal(Number(selLocal.value));
   };
-  locales().then(() => { selLocal.innerHTML = opcionesLocal(ultimoLocal()); habilitar(); })
+  // la lista se pide fresca cada vez que se abre el escaneo: un local nuevo aparece en el acto
+  if (S.locales) selLocal.innerHTML = opcionesLocal(ultimoLocal());
+  locales(true).then(() => { const v = selLocal.value; selLocal.innerHTML = opcionesLocal(v || ultimoLocal()); habilitar(); })
     .catch(e => { selLocal.innerHTML = '<option value="">No se pudo cargar la lista</option>'; toast(e.message, true); habilitar(); });
   selLocal.onchange = habilitar;
   habilitar();
@@ -977,7 +979,7 @@ document.addEventListener('keydown', (e) => {
 // ---- Locales (1.7.0): la lista es la de Viáticos. Se elige al escanear, así nadie tiene que acordarse
 // de qué local era el ticket mientras la IA lo lee. El último elegido queda marcado en esta sesión. ----
 async function locales(forzar = false) {
-  if (!S.locales || forzar) S.locales = (await api('/api/locales')).locales || [];
+  if (!S.locales || forzar) S.locales = (await api('/api/locales' + (forzar ? '?fresco=1' : ''))).locales || [];
   return S.locales;
 }
 const LOCAL_KEY = 'ef_local';
