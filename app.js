@@ -1377,6 +1377,12 @@ async function vistaLista(el, modo) {
       <td class="celda-motivos">${c.estado === 'rechazada' && c.rechazo_motivo ? `<div class="small muted motivo-rech">${esc(c.rechazo_motivo)}</div>` : revisar || c.excepciones ? chipsExc(c.excepciones) : `<span class="small">${esc(c.cuenta ? c.cuenta + ' ' + (c.cuenta_denominacion || '') : '—')}</span>`}</td></tr>`).join('')
       : `<tr><td colspan="7" class="vacio">${revisar ? '<span class="grande">Nada para revisar</span>Todo lo cargado pasó los controles.' : 'No hay comprobantes.'}</td></tr>`;
     $$('#tb tr[data-id]').forEach(tr => tr.onclick = () => { location.hash = '#/comprobante/' + tr.dataset.id; });
+    // 1.8.2: mientras haya algo leyéndose o en cola, la lista se actualiza sola (sin tocar filtros ni lo escrito)
+    clearTimeout(vistaLista._t);
+    if (datos.some(c => c.estado === 'leyendo' || c.estado === 'pendiente_lectura')) {
+      const tb = $('#tb'), hash = location.hash;
+      vistaLista._t = setTimeout(() => { if (tb.isConnected && location.hash === hash && !document.hidden) cargar().catch(() => null); }, 8000);
+    }
   };
   let t0; $('#q').oninput = () => { clearTimeout(t0); t0 = setTimeout(cargar, 300); };
   $$('#seg-medio button').forEach(b => b.onclick = () => { medio = b.dataset.m; sessionStorage.setItem('cmp_medio', medio); $$('#seg-medio button').forEach(x => x.classList.toggle('on', x === b)); cargar(); });
