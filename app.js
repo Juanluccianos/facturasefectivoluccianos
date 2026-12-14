@@ -699,7 +699,7 @@ async function vistaEscaneo() {
       <a class="ibtn" href="${PORTAL}" title="Volver al portal" aria-label="Volver al portal">${svgI('<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/>')}</a></header>
     <main class="esc-main">
       <h1>Hola, ${esc(nombre)}</h1>
-      <p class="muted">Elegí el local, sacale una foto al ticket o factura y listo: tesorería se encarga del resto.</p>
+      <p class="muted">Sacale una foto al ticket o factura y listo: tesorería se encarga del resto. Si sabés de qué local es, elegilo (es opcional).</p>
       <div class="esc-local"><label for="esc-sel-local">${ICO.local}<span>Local</span></label><select id="esc-sel-local" class="sel-local"><option value="">Cargando locales…</option></select></div>
       <div class="esc-botones" id="esc-botones">
         <label class="esc-boton">${ICO.tarjeta}<span>Ticket pagado<br>con tarjeta</span><input type="file" accept="image/*" class="esc-file" data-medio="tc"></label>
@@ -709,29 +709,23 @@ async function vistaEscaneo() {
       ${esStandalone() ? '' : '<div class="esc-instalar" data-instalar></div>'}
       <h2 class="esc-h">Lo que cargaste</h2>
       <div id="esc-lista"><div class="vacio"><span class="cargando"></span></div></div>
-      <p class="esc-ver">versión 1.7.1</p>
+      <p class="esc-ver">versión 1.10.1</p>
     </main></div>`;
   $('#b-tema').onclick = alternarTema;
-  // 1.7.0: sin local elegido los botones no abren la cámara (el input queda deshabilitado)
+  // 1.10.1: el local es opcional (antes, sin local los botones no abrían la cámara)
   const selLocal = $('#esc-sel-local');
-  const habilitar = () => {
-    const ok = !!Number(selLocal.value);
-    $$('.esc-file').forEach(inp => { inp.disabled = !ok; });
-    $('#esc-botones').classList.toggle('sin-local', !ok);
-    if (ok) guardarUltimoLocal(Number(selLocal.value));
-  };
+  const habilitar = () => { guardarUltimoLocal(Number(selLocal.value) || 0); };
   // la lista se pide fresca cada vez que se abre el escaneo: un local nuevo aparece en el acto
-  if (S.locales) selLocal.innerHTML = opcionesLocal(ultimoLocal());
-  locales(true).then(() => { const v = selLocal.value; selLocal.innerHTML = opcionesLocal(v || ultimoLocal()); habilitar(); })
+  if (S.locales) selLocal.innerHTML = opcionesLocal(ultimoLocal(), 'Sin local');
+  locales(true).then(() => { const v = selLocal.value; selLocal.innerHTML = opcionesLocal(v || ultimoLocal(), 'Sin local'); habilitar(); })
     .catch(e => { selLocal.innerHTML = '<option value="">No se pudo cargar la lista</option>'; toast(e.message, true); habilitar(); });
   selLocal.onchange = habilitar;
   habilitar();
-  $$('.esc-boton').forEach(b => b.addEventListener('click', () => { if (!Number(selLocal.value)) { toast('Primero elegí el local.', true); selLocal.focus(); } }));
   // El input va DENTRO del botón y lo toca la persona: es lo único 100% confiable en iPhone
   $$('.esc-file').forEach(inp => inp.addEventListener('change', () => {
     const f = inp.files && inp.files[0];
     const medio = inp.dataset.medio;
-    const localId = Number(selLocal.value);
+    const localId = Number(selLocal.value) || null;
     if (f) procesarFotoEscaneo(f, medio, localId);
     setTimeout(() => { inp.value = ''; }, 0);
   }));
@@ -763,7 +757,6 @@ async function pintarMisComprobantes() {
 const SUBIDAS = { cola: [], activa: false, n: 0 };
 function encolarSubida(blob, medio, localId) {
   if (blob.size > 15e6) { toast('La foto es muy pesada (más de 15 MB).', true); return; }
-  if (!localId) { toast('Elegí el local antes de sacar la foto.', true); return; }
   SUBIDAS.cola.push({ k: ++SUBIDAS.n, blob, medio, localId, estado: 'subiendo', at: Date.now() });
   avisarSubidas();
   procesarSubidas();
@@ -806,7 +799,7 @@ function pintarSubidas(c) {
 function procesarFotoEscaneo(f, medio, localId) {
   const img = new Image();
   img.onload = () => {
-    try { montarEscaner(img, (blob) => { encolarSubida(blob, medio, localId); toast(`Listo (${nombreLocal(localId)}): se sube sola. Podés sacar la siguiente.`); }, () => toast('Tocá de nuevo el botón para sacar otra foto.')); }
+    try { montarEscaner(img, (blob) => { encolarSubida(blob, medio, localId); toast(`Listo (${nombreLocal(localId) || "sin local"}): se sube sola. Podés sacar la siguiente.`); }, () => toast('Tocá de nuevo el botón para sacar otra foto.')); }
     catch (e) { $('#scanner')?.remove(); encolarSubida(f, medio, localId); }
   };
   img.onerror = () => encolarSubida(f, medio, localId);   // si no la puede mostrar, la manda igual
@@ -986,19 +979,19 @@ const LOCAL_KEY = 'ef_local';
 function ultimoLocal() { try { return Number(sessionStorage.getItem(LOCAL_KEY)) || null; } catch { return null; } }
 function guardarUltimoLocal(id) { try { sessionStorage.setItem(LOCAL_KEY, String(id)); } catch { /* sin storage */ } }
 const nombreLocal = (id) => (S.locales || []).find(l => l.id === Number(id))?.nombre || '';
-function opcionesLocal(sel) {
-  return `<option value="">Elegí el local…</option>` + (S.locales || []).map(l => `<option value="${l.id}" ${Number(sel) === l.id ? 'selected' : ''}>${esc(l.nombre)}</option>`).join('');
+function opcionesLocal(sel, vacio = 'Elegí el local…') {
+  return `<option value="">${esc(vacio)}</option>` + (S.locales || []).map(l => `<option value="${l.id}" ${Number(sel) === l.id ? 'selected' : ''}>${esc(l.nombre)}</option>`).join('');
 }
 const tagLocal = (nombre) => nombre ? `<span class="tag tag-local">${ICO.local}${esc(nombre)}</span>` : '';
 
-// Antes de cargar: el local (obligatorio) y, si no vino, cómo se pagó. Devuelve { medio, local_id } o null.
+// Antes de cargar: el local (opcional desde 1.10.1) y, si no vino, cómo se pagó. Devuelve { medio, local_id } o null.
 async function elegirMedio(titulo = '¿Cómo se pagó?', { medio: medioFijo = null } = {}) {
   try { await locales(); } catch (e) { toast(e.message, true); return null; }
   return new Promise((resolve) => {
     let listo = false;
     const escaneo = S.user?.rol === 'escaneo';
     modal(`<h2>${esc(medioFijo ? '¿De qué local es?' : titulo)}</h2>
-      <div class="campo" style="margin:10px 0 4px"><label for="sel-local">Local</label><select id="sel-local" class="sel-local">${opcionesLocal(ultimoLocal())}</select></div>
+      <div class="campo" style="margin:10px 0 4px"><label for="sel-local">Local</label><select id="sel-local" class="sel-local">${opcionesLocal(ultimoLocal(), 'Sin local')}</select></div>
       <p class="small muted" id="local-aviso" style="min-height:1.2em;margin:4px 0 6px"></p>
       ${medioFijo ? `<div class="acciones" style="justify-content:flex-end"><button class="btn btn-acento" data-m="${esc(medioFijo)}">Continuar</button></div>`
       : `${escaneo ? '' : '<p class="muted">Define a qué proveedor va en Shares: efectivo → "No especificado" · tarjeta → "No especificado TC".</p>'}
@@ -1007,9 +1000,8 @@ async function elegirMedio(titulo = '¿Cómo se pagó?', { medio: medioFijo = nu
       alMontar: (el, cerrar) => {
         const sel = $('#sel-local', el);
         $$('[data-m]', el).forEach(b => b.onclick = () => {
-          const localId = Number(sel.value);
-          if (!localId) { $('#local-aviso', el).textContent = 'Elegí el local antes de seguir.'; sel.focus(); return; }
-          guardarUltimoLocal(localId);
+          const localId = Number(sel.value) || null;
+          guardarUltimoLocal(localId || 0);
           listo = true; cerrar(); resolve({ medio: b.dataset.m, local_id: localId });
         });
         const obs = new MutationObserver(() => { if ($('#modal').hidden) { obs.disconnect(); if (!listo) resolve(null); } });
@@ -1025,7 +1017,7 @@ async function iniciarCarga(tipo, opciones = {}) {
   const { medio, local_id } = el;
   opciones = { ...opciones, local_id };
   if (tipo === 'foto') {
-    if (!opciones.movimiento_id && !opciones.alTerminar) return abrirEscaner((blob) => { encolarSubida(blob, medio, local_id); toast(`Subiendo en segundo plano (${nombreLocal(local_id)}): podés escanear el siguiente.`); });
+    if (!opciones.movimiento_id && !opciones.alTerminar) return abrirEscaner((blob) => { encolarSubida(blob, medio, local_id); toast(`Subiendo en segundo plano (${nombreLocal(local_id) || "sin local"}): podés escanear el siguiente.`); });
     return abrirEscaner((blob) => subirComprobantes([{ blob, nombre: 'ticket.jpg', mime: 'image/jpeg' }], medio, opciones));
   }
   pedirArchivos({ accept: 'application/pdf,image/*', multiple: !opciones.movimiento_id },
