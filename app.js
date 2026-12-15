@@ -581,7 +581,7 @@ async function adminConfig(el) {
   const fila = (it) => `<div class="cfg-row" data-fila="${it.k}"><div><div class="t">${esc(it.t)} ${igual(it.k) || it.tipo === 'switch' ? '' : `<button class="btn-link small" data-reset="${it.k}">volver al original</button>`}</div><div class="d">${esc(it.d)}</div></div>
     <div class="cfg-ctrl">${control(it)}</div></div>`;
   el.innerHTML = `${CFG_UI.map(sec => `<section class="cfg-sec"><h3 class="cfg-h">${ICO[sec.ico]}${esc(sec.t)}</h3><div class="panel">${sec.items.map(fila).join('')}</div></section>`).join('')}
-    <p class="small muted" style="margin-top:14px">Los cambios se guardan solos y quedan en Auditoría. Los mapeos técnicos de Shares no se tocan desde acá: se cambian con una versión nueva de la app.</p>`;
+    <p class="small muted" style="margin-top:14px">Los cambios se guardan automáticamente y quedan en Auditoría. Los mapeos técnicos de Shares no se tocan desde acá: se cambian con una versión nueva de la app.</p>`;
   const recargar = () => adminConfig(el);
 
   $$('[data-sw]', el).forEach(c => c.onchange = async () => {
@@ -647,7 +647,7 @@ const MOTIVOS = {
   SIN_NUMERO: ['Falta el número', 'Cargá el punto de venta y el número.'],
   SIN_TOTAL: ['Falta el total', 'Cargá el total.'],
   CUADRE: ['No cierra', 'Neto + IVA + percepciones no da el total.'],
-  PERC_SIN_CUENTA: ['Percepción sin cuenta', 'No se encontró la cuenta de esa percepción: sincronizá el plan o avisale a Juan.'],
+  PERC_SIN_CUENTA: ['Percepción sin cuenta', 'No se encontró la cuenta de esa percepción: sincronizá el plan o consultá con contabilidad.'],
   PERC_NO_GRAVADO: ['Percepción como no gravado', 'Va a la cuenta de percepción de la provincia como no gravado.'],
   IVA_ALICUOTA: ['IVA raro', 'El IVA no coincide con neto × alícuota.'],
   RECEPTOR: ['A nombre de otro', 'La factura A no está a nombre de Franchris.'],
@@ -773,7 +773,7 @@ async function procesarSubidas() {
         const a = await prepararArchivo(it.blob, it.blob.type || 'image/jpeg');
         const r = await api('/api/comprobantes', { method: 'POST', body: { medio_pago: it.medio, local_id: it.localId, archivo_b64: a.b64, mime: a.mime, nombre: 'ticket.jpg', qr_texto: a.qr_texto } });
         it.estado = 'ok'; it.cid = r.comprobante.id; it.blob = null;
-        if (S.user?.rol !== 'escaneo') toast(`Ticket #${it.cid} recibido: se está leyendo solo`);
+        if (S.user?.rol !== 'escaneo') toast(`Ticket #${it.cid} recibido: se está leyendo automáticamente`);
       } catch (e) { it.estado = 'error'; it.error = e.message; }
       avisarSubidas();
     }
@@ -800,7 +800,7 @@ function pintarSubidas(c) {
 function procesarFotoEscaneo(f, medio, localId) {
   const img = new Image();
   img.onload = () => {
-    try { montarEscaner(img, (blob) => { encolarSubida(blob, medio, localId); toast(`Listo (${nombreLocal(localId) || "sin local"}): se sube sola. Podés sacar la siguiente.`); }, () => toast('Tocá de nuevo el botón para sacar otra foto.')); }
+    try { montarEscaner(img, (blob) => { encolarSubida(blob, medio, localId); toast(`Listo (${nombreLocal(localId) || "sin local"}): se sube automáticamente. Podés sacar la siguiente.`); }, () => toast('Tocá de nuevo el botón para sacar otra foto.')); }
     catch (e) { $('#scanner')?.remove(); encolarSubida(f, medio, localId); }
   };
   img.onerror = () => encolarSubida(f, medio, localId);   // si no la puede mostrar, la manda igual
@@ -833,8 +833,8 @@ async function vistaLogin() {
   }
   $('#app').innerHTML = `<div class="login">
     <div class="login-arte"><img src="logo-negro.png" alt="Lucciano's"><p class="login-sub">Gastos con tarjeta y efectivo</p>
-      <div class="login-txt"><h2>Los gastos con tarjeta y efectivo, sin tipear.</h2><p>Sacale una foto al ticket o subí la factura: se lee sola, se controla y queda lista para Shares. El resumen de la tarjeta se concilia solo.</p></div>
-      <div class="pasos"><span>${ICO.camara}Foto o PDF</span><span>${ICO.sparkle}Se lee sola</span><span>${ICO.tarjeta}Se concilia</span><span>${ICO.send}Va a Shares</span></div></div>
+      <div class="login-txt"><h2>Los gastos con tarjeta y efectivo, sin tipear.</h2><p>Sacale una foto al ticket o subí la factura: se lee automáticamente, se controla y queda lista para Shares. El resumen de la tarjeta se concilia automáticamente.</p></div>
+      <div class="pasos"><span>${ICO.camara}Foto o PDF</span><span>${ICO.sparkle}Se lee automáticamente</span><span>${ICO.tarjeta}Se concilia</span><span>${ICO.send}Va a Shares</span></div></div>
     <div class="login-form"><form id="f-login">
       <h1>${setup ? 'Primer ingreso' : 'Ingresar'}</h1>
       <p>${setup ? 'Creá el usuario administrador.' : "Entrá desde el portal de Herramientas, con tu usuario de Lucciano's."}</p>
@@ -1310,7 +1310,7 @@ async function vistaInicio(el) {
     <div class="cargas">
       <button class="carga" data-c="foto">${ICO.camara}<b>Escanear ticket</b><small>Con la cámara del celular</small></button>
       <button class="carga" data-c="pdf">${ICO.upload}<b>Subir factura</b><small>PDF o foto, uno o varios</small></button>
-      <a class="carga" href="#/resumenes">${ICO.tarjeta}<b>Resumen de la tarjeta</b><small>Subilo y se concilia solo</small></a>
+      <a class="carga" href="#/resumenes">${ICO.tarjeta}<b>Resumen de la tarjeta</b><small>Subilo y se concilia automáticamente</small></a>
     </div>
     <div class="kpis">
       <a class="kpi ${pe('excepcion').n ? 'alerta' : ''}" href="#/revisar"><div class="et">Para revisar</div><div class="val">${pe('excepcion').n}</div><div class="sub">${$$corto(pe('excepcion').monto)}</div></a>
@@ -1439,8 +1439,8 @@ function pintarComprobante(el, r) {
         ${f.estado === 'rechazada' ? `<p class="small txt-neg">Rechazado: ${esc(f.rechazo_motivo || '')}</p>` : ''}
         ${r.viatico ? `<div class="viatico-info"><b>Viático</b> · rendido por <b>${esc(r.viatico.supervisor || '—')}</b>${r.viatico.destino ? ' en ' + esc(r.viatico.destino) : ''}${r.viatico.fecha_rendicion ? ' · rendición ' + fmtF(r.viatico.fecha_rendicion) : ''}${r.viatico.categoria ? ' · ' + esc(r.viatico.categoria) : ''}${r.viatico.total_declarado ? ' · declaró ' + $$m(r.viatico.total_declarado) : ''}${r.viatico.observaciones ? `<br><span class="muted">${esc(r.viatico.observaciones)}</span>` : ''}</div>` : ''}
       </section>
-      ${f.estado === 'leyendo' ? `<section class="tarea"><div class="panel-titulo"><h2>Leyéndose con IA</h2><span class="cargando"></span></div><div class="cuerpo"><p class="small">Se está leyendo en segundo plano: en unos segundos aparecen los datos solos. Mientras tanto podés seguir con otra cosa.</p></div></section>` : ''}
-      ${f.estado === 'pendiente_lectura' ? `<section class="tarea"><div class="panel-titulo"><h2>Lectura en cola</h2><span class="badge b-leyendo">${ICO.clock}Se lee sola</span></div><div class="cuerpo"><p class="small">${esc(f.error_proceso || 'La lectura automática no está disponible en este momento.')}</p><p class="small muted">El archivo está guardado y no se pierde. ${f.lectura_proximo_at ? `Próximo intento: ${fmtFH(f.lectura_proximo_at)}.` : ''} Si lo necesitás ya, tocá "Volver a leer" o cargá los datos a mano.</p></div></section>` : ''}
+      ${f.estado === 'leyendo' ? `<section class="tarea"><div class="panel-titulo"><h2>Leyéndose con IA</h2><span class="cargando"></span></div><div class="cuerpo"><p class="small">Se está leyendo en segundo plano: en unos segundos aparecen los datos automáticamente. Mientras tanto podés seguir con otra cosa.</p></div></section>` : ''}
+      ${f.estado === 'pendiente_lectura' ? `<section class="tarea"><div class="panel-titulo"><h2>Lectura en cola</h2><span class="badge b-leyendo">${ICO.clock}Se lee automáticamente</span></div><div class="cuerpo"><p class="small">${esc(f.error_proceso || 'La lectura automática no está disponible en este momento.')}</p><p class="small muted">El archivo está guardado y no se pierde. ${f.lectura_proximo_at ? `Próximo intento: ${fmtFH(f.lectura_proximo_at)}.` : ''} Si lo necesitás ya, tocá "Volver a leer" o cargá los datos a mano.</p></div></section>` : ''}
       ${abiertas.length ? `<section class="tarea"><div class="panel-titulo"><h2>Qué falta</h2><span class="badge b-acc">${abiertas.length}</span></div><div class="cuerpo">
         ${abiertas.map(e => `<div class="excepcion ${e.severidad}"><div class="txt"><b>${esc(motivoT(e.codigo))}</b><br>${esc(e.mensaje)}</div>
           ${editable && !['CUENTA', 'SIN_CUIT', 'SIN_RAZON', 'SIN_TOTAL', 'SIN_FECHA', 'SIN_TIPO'].includes(e.codigo) && (e.severidad !== 'critica' || puede('admin')) ? `<button class="btn btn-chico${e.codigo === 'VIATICO' ? ' btn-negro' : ''}" data-aceptar="${esc(e.codigo)}">${e.codigo === 'CUENTA_IA' ? 'Confirmar cuenta' : e.codigo === 'VIATICO' ? 'Marcar como revisado' : 'Aceptar igual'}</button>` : ''}</div>`).join('')}</div></section>`
@@ -1683,7 +1683,7 @@ async function vistaResumenes(el) {
   const s = r.comprobantes_sin_resumen || {};
   el.innerHTML = `<div class="encabezado"><div><h1>Resúmenes de la tarjeta</h1><p>Subí el PDF del resumen: la app lista cada consumo y lo cruza con los comprobantes cargados. Lo que quede sin comprobante es lo que hay que pedir (o va por asiento).</p></div>
       <div class="acciones"><button class="btn btn-acento" id="b-subir-res">${ICO.upload}Subir resumen</button></div></div>
-    ${s.n ? `<a class="panel panel-pad aviso-pagos" href="#/comprobantes">${ICO.info}<span>${pl(s.n, 'comprobante', 'comprobantes')} de tarjeta (${$$m(s.monto)}) todavía no aparecen en ningún resumen: se cruzan solos cuando subas el próximo.</span>${ICO.arrow}</a>` : ''}
+    ${s.n ? `<a class="panel panel-pad aviso-pagos" href="#/comprobantes">${ICO.info}<span>${pl(s.n, 'comprobante', 'comprobantes')} de tarjeta (${$$m(s.monto)}) todavía no aparecen en ningún resumen: se cruzan automáticamente cuando subas el próximo.</span>${ICO.arrow}</a>` : ''}
     <div class="panel"><div class="tabla-wrap"><table><thead><tr><th>Resumen</th><th>Cierre</th><th>Estado</th><th>Consumos</th><th>Con comprobante</th><th>Faltan</th><th class="num">Saldo</th></tr></thead><tbody>
     ${r.resumenes.map(x => `<tr class="click" data-id="${x.id}"><td><b>${esc([x.banco, x.tarjeta].filter(Boolean).join(' · ') || 'Resumen #' + x.id)}</b><small class="sub-celda">subido por ${esc(String(x.creado_por || '').split('@')[0])} · ${fmtFH(x.creado_at)}</small></td>
       <td class="mono">${fmtF(x.fecha_cierre)}</td><td>${x.estado === 'abierto' ? '<span class="badge b-acc">Abierto</span>' : x.estado === 'cerrado' ? '<span class="badge b-cargada">Cerrado</span>' : x.estado === 'leyendo' ? '<span class="badge b-recibida">Leyendo</span>' : `<span class="badge b-critica">No se pudo leer</span><small class="sub-celda">${esc(trunc(x.error_proceso || '', 80))}</small>`}</td>
@@ -1743,7 +1743,7 @@ function pintarResumen(el, r) {
       <td class="mono">${fmtF(m.fecha)}</td>
       <td><b>${esc(m.descripcion)}</b>${m.cuota ? `<small class="sub-celda">cuota ${esc(m.cuota)}</small>` : ''}${m.nota && m.estado !== 'sin_comprobante' ? `<small class="sub-celda">${esc(m.nota)}</small>` : ''}${abierto && P[m.id] ? propuestaHtml(m, P[m.id]) : ''}</td>
       <td class="num"><b class="${m.importe < 0 ? 'txt-neg' : ''}">${m.moneda === 'USD' ? 'USD ' + fmtNum.format(m.importe) : $$m(m.importe)}</b></td>
-      <td>${badgeMov(m.estado)}${m.conciliado_por === 'auto' ? '<small class="sub-celda">cruzado solo</small>' : ''}</td>
+      <td>${badgeMov(m.estado)}${m.conciliado_por === 'auto' ? '<small class="sub-celda">cruzado automáticamente</small>' : ''}</td>
       <td class="${m.estado === 'sin_comprobante' ? 'td-cuenta' : ''}">${m.estado === 'sin_comprobante' ? celdaCuentaMov(m, SUG[m.id], abierto) : m.comprobante_id ? `<a href="#/comprobante/${m.comprobante_id}">#${m.comprobante_id} ${esc(m.razon_social_emisor || '')}</a><small class="sub-celda">${fmtF(m.cbte_fecha)} · ${$$m(m.cbte_total)}</small>` : '—'}
         ${(m.extras || []).map(x => `<small class="sub-celda">+ <a href="#/comprobante/${x.id}">#${x.id}</a> · ${$$m(x.total)}</small>`).join('')}
         ${Math.abs(Number(m.diferencia) || 0) >= 1 ? `<span class="badge ${m.diferencia > 0 ? 'b-acc' : 'b-warn'}" title="Ticket − pagado">${m.diferencia > 0 ? 'Descuento' : 'Pagado de más'} ${$$m(Math.abs(m.diferencia))}</span>` : ''}</td>
@@ -2070,7 +2070,7 @@ async function vistaGuia(el) {
       <h2 style="margin-bottom:10px">Cargar un comprobante</h2>
       <p><b>1. Elegí cómo se pagó.</b> Tarjeta corporativa o efectivo: define a qué proveedor va en Shares (2186 o 0).</p>
       <p><b>2. Ticket:</b> tocá "Escanear ticket", sacale la foto, ajustá las 4 esquinas y "Procesar". <b>Factura:</b> "Subir factura" y elegí el PDF (podés subir varios juntos).</p>
-      <p><b>3. Se lee solo.</b> La IA saca comercio, CUIT, fecha, número, IVA y total. Si todo cierra y la cuenta es conocida, queda <b>Listo para Shares</b>; si falta algo, va a <b>Para revisar</b> con lo que hay que completar.</p>
+      <p><b>3. Se lee automáticamente.</b> La IA saca comercio, CUIT, fecha, número, IVA y total. Si todo cierra y la cuenta es conocida, queda <b>Listo para Shares</b>; si falta algo, va a <b>Para revisar</b> con lo que hay que completar.</p>
       <p><b>4. Elegí el concepto de gasto.</b> La primera vez de cada comercio la elegís (o confirmás la que sugiere la IA); después la app la recuerda.</p>
     </div><div class="panel panel-pad guia-txt">
       <h2 style="margin-bottom:10px">Resumen de la tarjeta</h2>
@@ -2078,7 +2078,7 @@ async function vistaGuia(el) {
       <p><b>2.</b> La app lista cada consumo y lo cruza solo con los comprobantes de tarjeta por importe y fecha.</p>
       <p><b>3.</b> En "Faltan comprobantes" quedan los que no tienen factura: cargala desde ahí mismo ("Cargar"), vinculá una ya cargada o marcala "Asiento" si no tiene factura.</p>
       <p><b>Varios tickets o descuento.</b> Si el comercio hizo la factura en varios tickets (mismo comercio y día), o se pagó menos que el ticket por un cupón, la app lo propone en el consumo: revisalo y tocá <b>Vincular</b>. A mano, en "Vincular" podés tildar varios tickets. El gasto va por lo que dice cada ticket; la diferencia queda en "Diferencias ticket − pagado", neteada (si se pagó menos, a descuentos; si se pagó más, a pagado de más), y se incluye en el asiento de la tarjeta al cerrar el resumen.</p>
-      <p><b>4.</b> Intereses, sellos y percepciones del banco se marcan solos como "Va por asiento". Las cuotas 2 en adelante no se cruzan (la factura va con la primera).</p>
+      <p><b>4.</b> Intereses, sellos y percepciones del banco se marcan automáticamente como "Va por asiento". Las cuotas 2 en adelante no se cruzan (la factura va con la primera).</p>
       <p class="muted">Cuando no quede nada pendiente, cerrá el resumen.</p>
     </div></div>`;
 }
