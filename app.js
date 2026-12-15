@@ -1815,14 +1815,14 @@ function pintarResumen(el, r) {
   bb('#b-releer-res', async () => pintarResumen(el, await api(`/api/resumenes/${R.id}/releer`, { method: 'POST', body: { forzar: true } })));
   bb('#b-ver-pdf', async () => { const w = window.open('', '_blank'); const res = await api(`/api/resumenes/${R.id}/archivo`, { raw: true }); const u = URL.createObjectURL(await res.blob()); if (w) w.location = u; else location.href = u; });
   const difs = r.movimientos.filter(m => m.estado === 'conciliado' && Math.abs(Number(m.diferencia) || 0) >= 1);
-  const filaDif = (m) => [m.fecha || '', m.descripcion, [m.comprobante_id, ...(m.extras || []).map(x => x.id)].filter(Boolean).map(i => '#' + i).join(' + '), m.razon_social_emisor || '', r2c(Number(m.cbte_total || 0) + (m.extras || []).reduce((a, x) => a + Number(x.total || 0), 0)), r2c(Number(m.cbte_total || 0) + (m.extras || []).reduce((a, x) => a + Number(x.total || 0), 0) - m.diferencia), r2c(m.diferencia), m.diferencia > 0 ? 'Descuentos' : 'Fletes'];
+  const filaDif = (m) => [m.fecha || '', m.descripcion, [m.comprobante_id, ...(m.extras || []).map(x => x.id)].filter(Boolean).map(i => '#' + i).join(' + '), m.razon_social_emisor || '', r2c(Number(m.cbte_total || 0) + (m.extras || []).reduce((a, x) => a + Number(x.total || 0), 0)), r2c(Number(m.cbte_total || 0) + (m.extras || []).reduce((a, x) => a + Number(x.total || 0), 0) - m.diferencia), r2c(m.diferencia), m.diferencia > 0 ? 'Descuentos' : 'Pagado de más'];
   if ($('#b-dif-csv')) $('#b-dif-csv').onclick = () => descargarCsv(`diferencias_resumen_${R.id}_${R.fecha_cierre || ''}.csv`, [
     ['Fecha', 'Consumo', 'Comprobante(s)', 'Comercio', 'Ticket', 'Pagado', 'Diferencia', 'Cuenta'], ...difs.map(filaDif),
-    [], ['', '', '', '', '', 'Descuentos', r2c(r.diferencias.descuentos), ''], ['', '', '', '', '', 'Pagado de más', r2c(-r.diferencias.de_mas), ''], ['', '', '', '', '', 'Neto', r2c(r.diferencias.neto), r.diferencias.neto >= 0 ? 'Descuentos' : 'Fletes']]);
+    [], ['', '', '', '', '', 'Descuentos', r2c(r.diferencias.descuentos), ''], ['', '', '', '', '', 'Pagado de más', r2c(-r.diferencias.de_mas), ''], ['', '', '', '', '', 'Neto', r2c(r.diferencias.neto), r.diferencias.neto >= 0 ? 'Descuentos' : 'Pagado de más']]);
   if ($('#b-dif-copiar')) $('#b-dif-copiar').onclick = async () => {
     const txt = [`Diferencias del resumen ${[R.banco, R.tarjeta].filter(Boolean).join(' ')} (cierre ${fmtF(R.fecha_cierre)}):`,
       ...difs.map(m => `· ${fmtF(m.fecha)} ${m.descripcion} — ${[m.comprobante_id, ...(m.extras || []).map(x => x.id)].map(i => '#' + i).join(' + ')} — ${m.diferencia > 0 ? 'descuento' : 'pagado de más'} ${$$m(Math.abs(m.diferencia))}`),
-      `Neto: ${$$m(Math.abs(r.diferencias.neto))} a ${r.diferencias.neto >= 0 ? 'descuentos' : 'fletes'}.`].join('\n');
+      `Neto: ${$$m(Math.abs(r.diferencias.neto))} a ${r.diferencias.neto >= 0 ? 'descuentos' : 'pagado de más'}.`].join('\n');
     try { await navigator.clipboard.writeText(txt); toast('Copiado: pegáselo a Cata'); } catch (e) { toast('No se pudo copiar', true); }
   };
   $('#b-csv-res').onclick = () => descargarCsv(`resumen_${R.id}_${R.fecha_cierre || ''}.csv`, [
@@ -1845,14 +1845,14 @@ function panelDiferencias(r) {
   const filas = r.movimientos.filter(m => m.estado === 'conciliado' && Math.abs(Number(m.diferencia) || 0) >= 1);
   return `<h3 class="dif-t">Diferencias para Cata</h3>
     <div class="panel"><div class="panel-pad" style="display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between">
-      <p style="margin:0 0 6px">Consumos con ticket donde la tarjeta cobró otra cosa: el gasto se cargó por el ticket y la diferencia se ajusta en el asiento de la tarjeta. <b>Al cerrar el resumen le llegan solas a Cata</b> en Asientos → Tarjetas (si se pagó menos van a Descuentos obtenidos, si se pagó más a Fletes).</p>
-      <p style="margin:0">Diferencia neta del resumen: <b>${$$m(Math.abs(D.neto))}</b> a <b>${D.neto >= 0 ? 'descuentos' : 'fletes'}</b>
+      <p style="margin:0 0 6px">Consumos con ticket donde la tarjeta cobró otra cosa: el gasto se cargó por el ticket y la diferencia se ajusta en el asiento de la tarjeta. <b>Al cerrar el resumen le llegan solas a Cata</b> en Asientos → Tarjetas (si se pagó menos van a Descuentos obtenidos, si se pagó más, a la cuenta de Pagado de más).</p>
+      <p style="margin:0">Diferencia neta del resumen: <b>${$$m(Math.abs(D.neto))}</b> a <b>${D.neto >= 0 ? 'descuentos' : 'pagado de más'}</b>
         <span class="muted">(descuentos ${$$m(D.descuentos)}${D.de_mas ? ` − pagado de más ${$$m(D.de_mas)}` : ''})</span></p>
       <span class="acciones"><button class="btn btn-chico" id="b-dif-copiar">Copiar para Cata</button><button class="btn btn-chico" id="b-dif-csv">Excel</button></span></div>
       <div class="tabla-wrap"><table><thead><tr><th>Fecha</th><th>Consumo</th><th>Comprobante(s)</th><th class="num">Ticket</th><th class="num">Pagado</th><th class="num">Diferencia</th><th>Va a</th></tr></thead><tbody>
       ${filas.map(m => { const t = Number(m.cbte_total || 0) + (m.extras || []).reduce((a, x) => a + Number(x.total || 0), 0); return `<tr><td class="mono">${fmtF(m.fecha)}</td><td>${esc(m.descripcion)}</td>
         <td>${[m.comprobante_id, ...(m.extras || []).map(x => x.id)].map(i => `<a href="#/comprobante/${i}">#${i}</a>`).join(' + ')}</td>
-        <td class="num">${$$m(t)}</td><td class="num">${$$m(t - m.diferencia)}</td><td class="num"><b class="${m.diferencia > 0 ? 'txt-pos' : 'txt-neg'}">${$$m(m.diferencia)}</b></td><td>${m.diferencia > 0 ? 'Descuentos' : 'Fletes'}</td></tr>`; }).join('')}
+        <td class="num">${$$m(t)}</td><td class="num">${$$m(t - m.diferencia)}</td><td class="num"><b class="${m.diferencia > 0 ? 'txt-pos' : 'txt-neg'}">${$$m(m.diferencia)}</b></td><td>${m.diferencia > 0 ? 'Descuentos' : 'Pagado de más'}</td></tr>`; }).join('')}
       </tbody></table></div></div>`;
 }
 
@@ -2076,7 +2076,7 @@ async function vistaGuia(el) {
       <p><b>1.</b> En "Resúmenes y conciliación" subí el PDF del resumen.</p>
       <p><b>2.</b> La app lista cada consumo y lo cruza solo con los comprobantes de tarjeta por importe y fecha.</p>
       <p><b>3.</b> En "Faltan comprobantes" quedan los que no tienen factura: cargala desde ahí mismo ("Cargar"), vinculá una ya cargada o marcala "Asiento" si no tiene factura.</p>
-      <p><b>Varios tickets o descuento.</b> Si el comercio hizo la factura en varios tickets (mismo comercio y día), o se pagó menos que el ticket por un cupón, la app lo propone en el consumo: revisalo y tocá <b>Vincular</b>. A mano, en "Vincular" podés tildar varios tickets. El gasto va por lo que dice cada ticket; la diferencia queda en "Diferencias para Cata", neteada (si se pagó menos, a descuentos; si se pagó más, a fletes), con <b>Copiar para Cata</b> y Excel.</p>
+      <p><b>Varios tickets o descuento.</b> Si el comercio hizo la factura en varios tickets (mismo comercio y día), o se pagó menos que el ticket por un cupón, la app lo propone en el consumo: revisalo y tocá <b>Vincular</b>. A mano, en "Vincular" podés tildar varios tickets. El gasto va por lo que dice cada ticket; la diferencia queda en "Diferencias para Cata", neteada (si se pagó menos, a descuentos; si se pagó más, a pagado de más), con <b>Copiar para Cata</b> y Excel.</p>
       <p><b>4.</b> Intereses, sellos y percepciones del banco se marcan solos como "Va por asiento". Las cuotas 2 en adelante no se cruzan (la factura va con la primera).</p>
       <p class="muted">Cuando no quede nada pendiente, cerrá el resumen.</p>
     </div></div>`;
