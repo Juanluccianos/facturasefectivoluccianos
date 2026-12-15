@@ -1754,6 +1754,35 @@ function pintarResumen(el, r) {
           <div class="menu-mov" data-menu="${m.id}" role="menu" hidden><button role="menuitem" data-vincular="${m.id}">${ICO.link}Vincular con un ticket ya cargado</button><button role="menuitem" data-asiento="${m.id}">${ICO.book}Va por asiento</button><button role="menuitem" data-nolleva="${m.id}">${ICO.x}No lleva comprobante ni asiento</button></div>`
         : (m.tipo === 'consumo' || m.estado === 'sin_comprobante' ? `<button class="btn btn-chico btn-ghost" data-pend="${m.id}">Deshacer</button>` : '')) : ''}</div></td></tr>`).join('') || `<tr><td colspan="${abierto ? 7 : 6}" class="vacio">${filtro === 'pendiente' ? '<span class="grande">Todo conciliado</span>Cada consumo tiene su comprobante o va por asiento.' : 'Nada para mostrar.'}</td></tr>`;
     const recargar = (n) => { r = n; pintarResumen(el, n); };
+    // 2026-12-15: los cambios de estado se ven AL INSTANTE; el servidor los guarda por detrás ("liviano": no recalcula todo).
+    // Si el servidor rechaza el cambio, se vuelve atrás y se avisa.
+    const ctaNom = (v) => (S.cuentasTodas || []).find(c => String(c.codigo_concepto) === String(v))?.denominacion || null;
+    const recalcT = () => {
+      const t = { consumos: 0, conciliados: 0, pendientes: 0, sin_comprobante: 0, importe_pendiente: 0, importe_consumos: 0 };
+      for (const m of r.movimientos) {
+        if (m.tipo === 'consumo' && m.estado !== 'no_aplica') { t.consumos++; if (m.moneda === 'ARS') t.importe_consumos += Number(m.importe) || 0; }
+        if (m.estado === 'conciliado') t.conciliados++;
+        if (m.estado === 'pendiente') { t.pendientes++; if (m.moneda === 'ARS') t.importe_pendiente += Number(m.importe) || 0; }
+        if (m.estado === 'sin_comprobante') t.sin_comprobante++;
+      }
+      r.totales = { ...r.totales, ...t };
+    };
+    const alInstante = (ids, cambio, enviar, ok) => {
+      const set = new Set(ids.map(Number));
+      const antes = r.movimientos.filter(m => set.has(m.id)).map(m => ({ ...m }));
+      const propAntes = { ...(r.propuestas || {}) };
+      for (const m of r.movimientos) if (set.has(m.id)) { Object.assign(m, cambio(m)); if (r.propuestas) delete r.propuestas[m.id]; }
+      recalcT(); recargar(r);
+      Promise.resolve().then(enviar).catch(e => {
+        for (const a of antes) Object.assign(r.movimientos.find(m => m.id === a.id), a);
+        r.propuestas = propAntes; recalcT(); recargar(r); toast('No se guardó: ' + e.message, true);
+      });
+      if (ok) toast(ok);
+    };
+    const aAsiento = (cuentaFija) => (m) => { const c = cuentaFija ?? m.cuenta ?? SUG[m.id]?.codigo ?? null;
+      return { estado: 'sin_comprobante', comprobante_id: null, extras: [], diferencia: null, nota: m.nota || 'Sin comprobante: va por asiento', cuenta: c, cuenta_denominacion: c ? (ctaNom(c) || SUG[m.id]?.denominacion || null) : null }; };
+    const aNoLleva = (nota) => () => ({ estado: 'no_aplica', comprobante_id: null, extras: [], diferencia: null, nota });
+    const aPendiente = () => ({ estado: 'pendiente', comprobante_id: null, extras: [], diferencia: null, nota: null, razon_social_emisor: null });
     $$('[data-subir]', el).forEach(b => b.onclick = async () => {
       const tipo = await elegirTipoCarga(); if (!tipo) return;
       iniciarCarga(tipo, { medio: 'tc', movimiento_id: Number(b.dataset.subir), alTerminar: async (cid) => { recargar(await api('/api/resumenes/' + R.id)); if (cid) toast(`Cargado como #${cid} y vinculado`); } });
@@ -1781,7 +1810,9 @@ function pintarResumen(el, r) {
     // 1.10.0: va por asiento → cuenta contable (con la última usada como sugerencia) y observación para Cata
     // 1.11.0: "Asiento" pasa directo (con la cuenta sugerida, si hay); la cuenta se elige o cambia en la misma fila
     const lote = (ids, accion, extra = {}) => api(`/api/resumenes/${R.id}/asiento-lote`, { method: 'POST', body: { ids, accion, ...extra } });
-    $$('[data-asiento]', el).forEach(b => b.onclick = () => conBoton(b, async () => recargar(await lote([Number(b.dataset.asiento)], 'asiento'))));
+    const cuentasDe = (ids) => Object.fromEntries(ids.map(i => [i, r.movimientos.find(m => m.id === i)?.cuenta]).filter(([, c]) => c));
+    $$('[data-asiento]', el).forEach(b => b.onclick = () => { const id = Number(b.dataset.asiento);
+      alInstante([id], aAsiento(null), () => lote([id], 'asiento', { liviano: true, cuentas: cuentasDe([id]) }), 'Va por asiento'); });
     cuentasTodas().then(ctas => {
       const dl = $('#dl-ctas-todas'); if (dl && !dl.options.length) dl.innerHTML = ctas.map(c => `<option value="${c.codigo_concepto}">${esc(c.denominacion)}</option>`).join('');
       const nombre = (v) => ctas.find(c => String(c.codigo_concepto) === String(v).trim())?.denominacion || '';
@@ -1793,9 +1824,11 @@ function pintarResumen(el, r) {
           if (v === (inp.dataset.ant || '')) return;
           if (v && !nombre(v)) { toast(`La cuenta ${v} no está en el plan`, true); inp.value = inp.dataset.ant || ''; inp.oninput(); return; }
           inp.disabled = true;
-          try { const n = await api('/api/movimientos/' + inp.dataset.mcta, { method: 'POST', body: { accion: 'asiento_datos', cuenta: v || null } }); const mv = r.movimientos.find(x => String(x.id) === inp.dataset.mcta); Object.assign(mv, n.movimientos.find(x => x.id === mv.id)); inp.dataset.ant = v; toast(v ? `Cuenta ${v}` : 'Sin cuenta'); }
-          catch (e) { toast(e.message, true); inp.value = inp.dataset.ant || ''; inp.oninput(); }
-          inp.disabled = false;
+          // Se guarda por detrás: la fila ya muestra la cuenta y se puede seguir con la siguiente
+          const mv = r.movimientos.find(x => String(x.id) === inp.dataset.mcta); const ant = inp.dataset.ant || '';
+          Object.assign(mv, { cuenta: v ? Number(v) : null, cuenta_denominacion: v ? nombre(v) : null }); inp.dataset.ant = v;
+          api('/api/movimientos/' + inp.dataset.mcta, { method: 'POST', body: { accion: 'asiento_datos', cuenta: v || null, liviano: true } })
+            .catch(e => { toast('No se guardó la cuenta: ' + e.message, true); Object.assign(mv, { cuenta: ant ? Number(ant) : null, cuenta_denominacion: ant ? nombre(ant) : null }); if (inp.isConnected) { inp.value = ant; inp.dataset.ant = ant; inp.oninput(); } });
         };
         inp.onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); const todos = $$('[data-mcta]', el); const sig = todos[todos.indexOf(inp) + 1]; inp.blur(); if (sig) sig.focus(); } };   // Enter: al siguiente
       });
@@ -1806,17 +1839,25 @@ function pintarResumen(el, r) {
       const mv = r.movimientos.find(x => String(x.id) === b.dataset.mobs);
       const v = await pedirTexto({ titulo: 'Observación para contabilidad', ayuda: `${mv.descripcion}: qué se compró o para qué. Se ve en el asiento de la tarjeta. Dejalo vacío para quitarla.`, etiqueta: 'Observación', boton: 'Guardar', minimo: 0, valor: mv.obs || '' });
       if (v === null) return;
-      try { recargar(await api('/api/movimientos/' + mv.id, { method: 'POST', body: { accion: 'asiento_datos', obs: v } })); } catch (e) { toast(e.message, true); }
+      alInstante([mv.id], () => ({ obs: v.trim() || null }), () => api('/api/movimientos/' + mv.id, { method: 'POST', body: { accion: 'asiento_datos', obs: v, liviano: true } }), v.trim() ? 'Observación guardada' : 'Observación quitada');
     });
     // Varios a la vez
     const infoLote = () => { const n = $$('[data-msel]:checked', el).length; $('#lote-as')?.classList.toggle('hidden', !n); if ($('#lote-n')) $('#lote-n').textContent = `${n} ${n === 1 ? 'elegido' : 'elegidos'}`; };
     $$('[data-msel]', el).forEach(c => c.onchange = infoLote);
     if ($('#mov-todos')) $('#mov-todos').onchange = (e) => { $$('[data-msel]', el).forEach(c => { c.checked = e.target.checked; }); infoLote(); };
     const elegidos = () => $$('[data-msel]:checked', el).map(c => Number(c.dataset.msel));
-    if ($('#b-lote-as')) $('#b-lote-as').onclick = () => conBoton($('#b-lote-as'), async () => { const v = $('#lote-as-cta').value.trim(); recargar(await lote(elegidos(), 'asiento', v ? { cuenta: v } : {})); toast(v ? `Por asiento, cuenta ${v}` : 'Por asiento (con la cuenta sugerida donde hay)'); });
-    if ($('#b-lote-no')) $('#b-lote-no').onclick = async () => { const nota = await pedirTexto({ titulo: 'No llevan comprobante ni asiento', ayuda: 'Por ejemplo, cuotas de algo que ya se imputó entero con la primera.', etiqueta: 'Motivo', valor: 'Cuota: ya se imputó con la primera', boton: 'Guardar', minimo: 3 }); if (nota) conBoton($('#b-lote-no'), async () => recargar(await lote(elegidos(), 'no_aplica', { nota }))); };
-    $$('[data-nolleva]', el).forEach(b => b.onclick = async () => { const nota = await pedirTexto({ titulo: 'No lleva comprobante ni asiento', ayuda: 'Por ejemplo, una cuota de algo que ya se imputó entero con la primera.', etiqueta: 'Motivo', valor: 'Cuota: ya se imputó con la primera', boton: 'Guardar', minimo: 3 }); if (nota) conBoton(b, async () => recargar(await api('/api/movimientos/' + b.dataset.nolleva, { method: 'POST', body: { accion: 'no_aplica', nota } }))); });
-    $$('[data-pend]', el).forEach(b => b.onclick = () => conBoton(b, async () => recargar(await api('/api/movimientos/' + b.dataset.pend, { method: 'POST', body: { accion: 'pendiente' } }))));
+    if ($('#b-lote-as')) $('#b-lote-as').onclick = () => {
+      const v = $('#lote-as-cta').value.trim(), ids = elegidos();
+      if (v && !ctaNom(v) && (S.cuentasTodas || []).length) return toast(`La cuenta ${v} no está en el plan`, true);
+      alInstante(ids, aAsiento(v ? Number(v) : null), () => lote(ids, 'asiento', { liviano: true, ...(v ? { cuenta: v } : { cuentas: cuentasDe(ids) }) }),
+        `${ids.length === 1 ? '1 consumo' : ids.length + ' consumos'} por asiento${v ? `, cuenta ${v}` : ''}`);
+    };
+    if ($('#b-lote-no')) $('#b-lote-no').onclick = async () => { const ids = elegidos(); const nota = await pedirTexto({ titulo: 'No llevan comprobante ni asiento', ayuda: 'Por ejemplo, cuotas de algo que ya se imputó entero con la primera.', etiqueta: 'Motivo', valor: 'Cuota: ya se imputó con la primera', boton: 'Guardar', minimo: 3 });
+      if (nota) alInstante(ids, aNoLleva(nota), () => lote(ids, 'no_aplica', { nota, liviano: true }), `${ids.length === 1 ? '1 consumo marcado' : ids.length + ' consumos marcados'} como "no lleva"`); };
+    $$('[data-nolleva]', el).forEach(b => b.onclick = async () => { const id = Number(b.dataset.nolleva); const nota = await pedirTexto({ titulo: 'No lleva comprobante ni asiento', ayuda: 'Por ejemplo, una cuota de algo que ya se imputó entero con la primera.', etiqueta: 'Motivo', valor: 'Cuota: ya se imputó con la primera', boton: 'Guardar', minimo: 3 });
+      if (nota) alInstante([id], aNoLleva(nota), () => api('/api/movimientos/' + id, { method: 'POST', body: { accion: 'no_aplica', nota, liviano: true } }), 'Marcado como "no lleva"'); });
+    $$('[data-pend]', el).forEach(b => b.onclick = () => { const id = Number(b.dataset.pend);
+      alInstante([id], aPendiente, () => api('/api/movimientos/' + id, { method: 'POST', body: { accion: 'pendiente', liviano: true } }), 'Deshecho'); });
   };
   $$('#seg-mov button').forEach(b => b.onclick = () => { filtro = b.dataset.f; sessionStorage.setItem('mov_filtro', filtro); $$('#seg-mov button').forEach(x => x.classList.toggle('on', x === b)); pintarFilas(); });
   pintarFilas();
