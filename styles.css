@@ -820,3 +820,11 @@ html, body { touch-action: manipulation; }
   table.tcelu > tbody > tr > td > div, table.tcelu > tbody > tr > td > small, table.tcelu > tbody > tr > td > p { flex: 1 1 100%; }
   table.tcelu > tbody > tr > td > * { min-width: 0; }
 }
+/* 1.11.0: resumen de la tarjeta: cuenta del asiento en la fila y varios a la vez */
+.td-cuenta { min-width: 220px; }
+.td-cuenta .sub-celda { white-space: normal; max-width: 260px; }
+.td-cuenta .btn-link { display: block; margin-top: 3px; text-align: left; }
+.th-sel { width: 34px; }
+.lote-asiento { position: sticky; top: 8px; z-index: 5; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 10px 14px; margin-bottom: 10px; background: var(--surface); border: 1px solid var(--line-strong, var(--line)); border-radius: var(--r-lg, 14px); box-shadow: var(--sh-2, 0 6px 20px rgba(0,0,0,.08)); }
+.lote-asiento .in-cuenta { width: 240px; }
+@media (max-width: 700px) { .lote-asiento .in-cuenta { width: 100%; flex: 1 1 100%; } }

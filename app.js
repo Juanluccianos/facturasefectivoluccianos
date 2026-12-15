@@ -709,7 +709,7 @@ async function vistaEscaneo() {
       ${esStandalone() ? '' : '<div class="esc-instalar" data-instalar></div>'}
       <h2 class="esc-h">Lo que cargaste</h2>
       <div id="esc-lista"><div class="vacio"><span class="cargando"></span></div></div>
-      <p class="esc-ver">versión 1.10.1</p>
+      <p class="esc-ver">versión 1.11.1</p>
     </main></div>`;
   $('#b-tema').onclick = alternarTema;
   // 1.10.1: el local es opcional (antes, sin local los botones no abrían la cámara)
@@ -1630,6 +1630,53 @@ async function vistaShares(el) {
 const EST_MOV = { pendiente: ['Falta el comprobante', 'b-critica'], conciliado: ['Con comprobante', 'b-ok'], sin_comprobante: ['Va por asiento', 'b-warn'], no_aplica: ['No aplica', 'b-aviso'] };
 const badgeMov = (e) => `<span class="badge ${(EST_MOV[e] || [])[1] || ''}">${esc((EST_MOV[e] || [e])[0])}</span>`;
 
+// 1.11.0: cuenta del consumo que va por asiento, editable en la fila (como en Facturas → Enviar a Shares)
+function celdaCuentaMov(m, sug, editable) {
+  const obs = `<button type="button" class="btn-link small obs-btn" data-mobs="${m.id}" title="${esc(m.obs || 'Agregar una observación para Cata')}">${m.obs ? 'Obs.: ' + esc(String(m.obs).slice(0, 34)) + (String(m.obs).length > 34 ? '…' : '') : '+ Observación'}</button>`;
+  if (!editable) return `<b class="mono">${esc(m.cuenta || '—')}</b><small class="sub-celda">${esc(m.cuenta_denominacion || 'Sin cuenta')}</small>${m.obs ? `<small class="sub-celda"><i>${esc(m.obs)}</i></small>` : ''}`;
+  return `<input class="in-cuenta mono" list="dl-ctas-todas" data-mcta="${m.id}" value="${esc(m.cuenta ?? '')}" placeholder="Cuenta" inputmode="search" aria-label="Cuenta del consumo">
+    <small class="sub-celda" data-mden="${m.id}">${esc(m.cuenta_denominacion || (m.cuenta ? '' : 'Sin cuenta'))}</small>
+    ${!m.cuenta && sug ? `<button type="button" class="btn-link small" data-msug="${m.id}" data-cod="${sug.codigo}">Usar ${esc(sug.codigo)} · ${esc(sug.denominacion)} (la última vez)</button>` : ''}${obs}`;
+}
+function asientoHtml(m, sug) {
+  if (m.cuenta) return `<small class="sub-celda asiento-cta">→ <b>${esc(m.cuenta)}</b> ${esc(m.cuenta_denominacion || '')}${m.obs ? ` · <i>${esc(m.obs)}</i>` : ''}</small>`;
+  return `<small class="sub-celda txt-neg">Falta la cuenta${sug ? ` · la última vez: ${esc(sug.codigo)} ${esc(sug.denominacion)}` : ''}</small>${m.obs ? `<small class="sub-celda"><i>${esc(m.obs)}</i></small>` : ''}`;
+}
+async function cuentasTodas() {
+  if (!S.cuentasTodas) S.cuentasTodas = (await api('/api/cuentas?todas=1')).cuentas || [];
+  return S.cuentasTodas;
+}
+async function modalAsiento(m, sug, accion, alTerminar) {
+  if (!m) return;
+  const ctas = await cuentasTodas();
+  const ini = m.cuenta || sug?.codigo || '';
+  const nombre = (cod) => ctas.find(c => String(c.codigo_concepto) === String(cod))?.denominacion || '';
+  modal(`<h2>Va por asiento</h2>
+    <p class="muted" style="margin-top:-4px">${esc(m.descripcion)} · <b>${m.moneda === 'USD' ? 'USD ' + fmtNum.format(m.importe) : $$m(m.importe)}</b> · ${fmtF(m.fecha)}<br>Cuando cierres el resumen, a Cata le llega en la app de Asientos con esta cuenta y esta observación.</p>
+    <datalist id="dl-ctas-todas">${ctas.map(c => `<option value="${c.codigo_concepto}">${esc(c.denominacion)}</option>`).join('')}</datalist>
+    <div class="campo"><label>Cuenta contable</label><input id="as-cta" class="mono" list="dl-ctas-todas" inputmode="numeric" autocomplete="off" placeholder="Código o nombre de la cuenta" value="${esc(ini)}">
+      <div class="ayuda" id="as-cta-nom">${esc(nombre(ini))}${!m.cuenta && sug ? ' · la última vez se imputó acá' : ''}</div></div>
+    <div class="campo"><label>Observación para Cata <span class="muted">(opcional)</span></label><textarea id="as-obs" rows="2" placeholder="Ej.: compra de moldes para alfajores">${esc(m.obs || '')}</textarea></div>
+    <div class="acciones" style="justify-content:flex-end"><button class="btn" id="as-no">Cancelar</button><button class="btn btn-acento" id="as-ok">Guardar</button></div>`, {
+    alMontar: (el, cerrar) => {
+      const inp = $('#as-cta', el);
+      // Se puede escribir el código o buscar por nombre: si escribe un nombre que coincide con una sola cuenta, se completa el código
+      inp.oninput = () => {
+        let v = inp.value.trim();
+        if (v && !/^\d+$/.test(v)) { const q = v.toLowerCase(); const hits = ctas.filter(c => c.denominacion.toLowerCase().includes(q)); if (hits.length === 1) { inp.value = v = String(hits[0].codigo_concepto); } }
+        $('#as-cta-nom', el).textContent = nombre(v) || (v ? 'No está en el plan de cuentas' : '');
+      };
+      $('#as-no', el).onclick = cerrar;
+      $('#as-ok', el).onclick = () => conBoton($('#as-ok', el), async () => {
+        const cuenta = inp.value.trim();
+        if (cuenta && !nombre(cuenta)) throw new Error('Esa cuenta no está en el plan de cuentas.');
+        const n = await api('/api/movimientos/' + m.id, { method: 'POST', body: { accion, cuenta: cuenta || null, obs: $('#as-obs', el).value } });
+        cerrar(); alTerminar(n); toast(cuenta ? 'Guardado' : 'Guardado sin cuenta: Cata la elige');
+      });
+    },
+  });
+}
+
 async function vistaResumenes(el) {
   const r = await api('/api/resumenes');
   const s = r.comprobantes_sin_resumen || {};
@@ -1668,7 +1715,7 @@ function pintarResumen(el, r) {
   const abierto = R.estado === 'abierto';
   el.innerHTML = `<div class="encabezado"><div><div class="acciones" style="margin-bottom:6px"><a class="btn btn-ghost btn-chico" href="#/resumenes">${ICO.back}Resúmenes</a></div>
       <h1>${esc([R.banco, R.tarjeta].filter(Boolean).join(' · ') || 'Resumen #' + R.id)}</h1>
-      <p>Cierre ${fmtF(R.fecha_cierre)}${R.fecha_vencimiento ? ` · vence ${fmtF(R.fecha_vencimiento)}` : ''} · ${R.estado === 'cerrado' ? '<span class="badge b-cargada">Cerrado</span>' : '<span class="badge b-acc">Abierto</span>'}</p></div>
+      <p>Cierre ${fmtF(R.fecha_cierre)}${R.fecha_vencimiento ? ` · vence ${fmtF(R.fecha_vencimiento)}` : ''} · ${R.estado === 'cerrado' ? '<span class="badge b-cargada">Cerrado</span>' : '<span class="badge b-acc">Abierto</span>'}${T.sin_comprobante ? ` · ${R.asiento_estado === 'enviado' ? `<span class="badge b-ok">Asiento en Shares${R.asiento_ref ? ' · ' + esc(R.asiento_ref) : ''}</span>` : R.estado === 'cerrado' ? '<span class="badge b-recibida">Asiento: lo tiene Cata</span>' : '<span class="badge b-aviso">Asiento: al cerrar le llega a Cata</span>'}` : ''}</p></div>
       <div class="acciones"><button class="btn" id="b-ver-pdf">${ICO.doc}Ver PDF</button>${abierto ? `<button class="btn" id="b-conc">${ICO.refresh}Volver a cruzar</button>` : ''}
         ${puede('aprobador') ? (abierto ? `<button class="btn btn-negro" id="b-cerrar">Cerrar resumen</button>` : `<button class="btn" id="b-reabrir">Reabrir</button>`) : ''}<button class="btn" id="b-csv-res">${ICO.doc}CSV</button></div></div>
     ${R.estado === 'error_lectura' ? `<div class="panel panel-pad"><b class="txt-neg">No se pudo leer el resumen.</b> ${esc(R.error_proceso || '')} <button class="btn btn-chico" id="b-releer-res">Volver a leer</button></div>` : ''}
@@ -1680,21 +1727,27 @@ function pintarResumen(el, r) {
     </div>
     <div class="seg" id="seg-mov">${[['pendiente', 'Faltan comprobantes'], ['todos', 'Todos'], ['conciliado', 'Con comprobante'], ['sin_comprobante', 'Por asiento']].map(([k, t]) => `<button data-f="${k}" class="${k === filtro ? 'on' : ''}">${t}</button>`).join('')}</div>
     ${Object.keys(r.propuestas || {}).length ? `<div class="aviso-prop">${ICO.check}<span><b>${Object.keys(r.propuestas).length} consumo(s) con propuesta</b>: varios tickets del mismo comercio y día, o un descuento de hasta 10%. Revisala y tocá <b>Vincular</b>.</span></div>` : ''}
-    <div class="panel"><div class="tabla-wrap"><table><thead><tr><th>Fecha</th><th>Consumo</th><th class="num">Importe</th><th>Estado</th><th>Comprobante</th><th></th></tr></thead><tbody id="tb-mov"></tbody></table></div></div>
+    ${abierto ? `<div class="lote-asiento hidden" id="lote-as"><b id="lote-n"></b><input class="in-cuenta mono" list="dl-ctas-todas" id="lote-as-cta" placeholder="Cuenta (o la sugerida)" aria-label="Cuenta para los elegidos"><span class="small muted" id="lote-as-den"></span>
+      <button class="btn btn-chico btn-acento" id="b-lote-as">Van por asiento</button><button class="btn btn-chico btn-ghost" id="b-lote-no">No llevan</button></div>` : ''}
+    <datalist id="dl-ctas-todas"></datalist>
+    <div class="panel"><div class="tabla-wrap"><table><thead><tr>${abierto ? '<th class="th-sel"><input type="checkbox" id="mov-todos" aria-label="Elegir todos"></th>' : ''}<th>Fecha</th><th>Consumo</th><th class="num">Importe</th><th>Estado</th><th>Comprobante / cuenta</th><th></th></tr></thead><tbody id="tb-mov"></tbody></table></div></div>
     ${panelDiferencias(r)}`;
   const P = r.propuestas || {};
   const pintarFilas = () => {
     const ms = r.movimientos.filter(m => filtro === 'todos' || m.estado === filtro);
+    const SUG = r.sugerencias || {};
+    const elegible = (m) => abierto && (m.estado === 'pendiente' || m.estado === 'sin_comprobante');
     $('#tb-mov').innerHTML = ms.map(m => `<tr data-mov="${m.id}">
+      ${abierto ? `<td class="th-sel">${elegible(m) ? `<input type="checkbox" data-msel="${m.id}" aria-label="Elegir">` : ''}</td>` : ''}
       <td class="mono">${fmtF(m.fecha)}</td>
-      <td><b>${esc(m.descripcion)}</b>${m.cuota ? `<small class="sub-celda">cuota ${esc(m.cuota)}</small>` : ''}${m.nota ? `<small class="sub-celda">${esc(m.nota)}</small>` : ''}${abierto && P[m.id] ? propuestaHtml(m, P[m.id]) : ''}</td>
+      <td><b>${esc(m.descripcion)}</b>${m.cuota ? `<small class="sub-celda">cuota ${esc(m.cuota)}</small>` : ''}${m.nota && m.estado !== 'sin_comprobante' ? `<small class="sub-celda">${esc(m.nota)}</small>` : ''}${abierto && P[m.id] ? propuestaHtml(m, P[m.id]) : ''}</td>
       <td class="num"><b class="${m.importe < 0 ? 'txt-neg' : ''}">${m.moneda === 'USD' ? 'USD ' + fmtNum.format(m.importe) : $$m(m.importe)}</b></td>
       <td>${badgeMov(m.estado)}${m.conciliado_por === 'auto' ? '<small class="sub-celda">cruzado solo</small>' : ''}</td>
-      <td>${m.comprobante_id ? `<a href="#/comprobante/${m.comprobante_id}">#${m.comprobante_id} ${esc(m.razon_social_emisor || '')}</a><small class="sub-celda">${fmtF(m.cbte_fecha)} · ${$$m(m.cbte_total)}</small>` : '—'}
+      <td class="${m.estado === 'sin_comprobante' ? 'td-cuenta' : ''}">${m.estado === 'sin_comprobante' ? celdaCuentaMov(m, SUG[m.id], abierto) : m.comprobante_id ? `<a href="#/comprobante/${m.comprobante_id}">#${m.comprobante_id} ${esc(m.razon_social_emisor || '')}</a><small class="sub-celda">${fmtF(m.cbte_fecha)} · ${$$m(m.cbte_total)}</small>` : '—'}
         ${(m.extras || []).map(x => `<small class="sub-celda">+ <a href="#/comprobante/${x.id}">#${x.id}</a> · ${$$m(x.total)}</small>`).join('')}
         ${Math.abs(Number(m.diferencia) || 0) >= 1 ? `<span class="badge ${m.diferencia > 0 ? 'b-acc' : 'b-warn'}" title="Ticket − pagado">${m.diferencia > 0 ? 'Descuento' : 'Pagado de más'} ${$$m(Math.abs(m.diferencia))}</span>` : ''}</td>
-      <td><div class="acciones acc-mov">${abierto ? (m.estado === 'pendiente' ? `<button class="btn btn-chico btn-acento" data-subir="${m.id}">${ICO.camara}Cargar</button><button class="btn btn-chico" data-vincular="${m.id}">Vincular</button><button class="btn btn-chico btn-ghost" data-asiento="${m.id}">Asiento</button>`
-        : (m.tipo === 'consumo' || m.estado === 'sin_comprobante' ? `<button class="btn btn-chico btn-ghost" data-pend="${m.id}">Deshacer</button>` : '')) : ''}</div></td></tr>`).join('') || `<tr><td colspan="6" class="vacio">${filtro === 'pendiente' ? '<span class="grande">Todo conciliado</span>Cada consumo tiene su comprobante o va por asiento.' : 'Nada para mostrar.'}</td></tr>`;
+      <td><div class="acciones acc-mov">${abierto ? (m.estado === 'pendiente' ? `<button class="btn btn-chico btn-acento" data-subir="${m.id}">${ICO.camara}Cargar</button><button class="btn btn-chico" data-vincular="${m.id}">Vincular</button><button class="btn btn-chico" data-asiento="${m.id}">Asiento</button><button class="btn btn-chico btn-ghost" data-nolleva="${m.id}">No lleva</button>`
+        : (m.tipo === 'consumo' || m.estado === 'sin_comprobante' ? `<button class="btn btn-chico btn-ghost" data-pend="${m.id}">Deshacer</button>` : '')) : ''}</div></td></tr>`).join('') || `<tr><td colspan="${abierto ? 7 : 6}" class="vacio">${filtro === 'pendiente' ? '<span class="grande">Todo conciliado</span>Cada consumo tiene su comprobante o va por asiento.' : 'Nada para mostrar.'}</td></tr>`;
     const recargar = (n) => { r = n; pintarResumen(el, n); };
     $$('[data-subir]', el).forEach(b => b.onclick = async () => {
       const tipo = await elegirTipoCarga(); if (!tipo) return;
@@ -1707,14 +1760,54 @@ function pintarResumen(el, r) {
       recargar(await api('/api/movimientos/' + b.dataset.prop, { method: 'POST', body: { accion: 'vincular', comprobante_ids: p.ids } }));
       toast(p.diferencia ? `Vinculado. Diferencia de ${$$m(Math.abs(p.diferencia))} anotada para Cata` : 'Vinculado');
     }));
-    $$('[data-asiento]', el).forEach(b => b.onclick = async () => { const nota = await pedirTexto({ titulo: 'Va por asiento', etiqueta: 'Motivo', valor: 'Sin factura: va por asiento', boton: 'Guardar', minimo: 3 }); if (nota) conBoton(b, async () => recargar(await api('/api/movimientos/' + b.dataset.asiento, { method: 'POST', body: { accion: 'sin_comprobante', nota } }))); });
+    // 1.10.0: va por asiento → cuenta contable (con la última usada como sugerencia) y observación para Cata
+    // 1.11.0: "Asiento" pasa directo (con la cuenta sugerida, si hay); la cuenta se elige o cambia en la misma fila
+    const lote = (ids, accion, extra = {}) => api(`/api/resumenes/${R.id}/asiento-lote`, { method: 'POST', body: { ids, accion, ...extra } });
+    $$('[data-asiento]', el).forEach(b => b.onclick = () => conBoton(b, async () => recargar(await lote([Number(b.dataset.asiento)], 'asiento'))));
+    cuentasTodas().then(ctas => {
+      const dl = $('#dl-ctas-todas'); if (dl && !dl.options.length) dl.innerHTML = ctas.map(c => `<option value="${c.codigo_concepto}">${esc(c.denominacion)}</option>`).join('');
+      const nombre = (v) => ctas.find(c => String(c.codigo_concepto) === String(v).trim())?.denominacion || '';
+      $$('[data-mcta]', el).forEach(inp => {
+        inp.onfocus = () => { inp.dataset.ant = inp.value; };
+        inp.oninput = () => { const d = $(`[data-mden="${inp.dataset.mcta}"]`); if (d) d.textContent = nombre(inp.value) || (inp.value ? 'No está en el plan' : 'Sin cuenta'); };
+        inp.onchange = async () => {
+          const v = inp.value.trim();
+          if (v === (inp.dataset.ant || '')) return;
+          if (v && !nombre(v)) { toast(`La cuenta ${v} no está en el plan`, true); inp.value = inp.dataset.ant || ''; inp.oninput(); return; }
+          inp.disabled = true;
+          try { const n = await api('/api/movimientos/' + inp.dataset.mcta, { method: 'POST', body: { accion: 'asiento_datos', cuenta: v || null } }); const mv = r.movimientos.find(x => String(x.id) === inp.dataset.mcta); Object.assign(mv, n.movimientos.find(x => x.id === mv.id)); inp.dataset.ant = v; toast(v ? `Cuenta ${v}` : 'Sin cuenta'); }
+          catch (e) { toast(e.message, true); inp.value = inp.dataset.ant || ''; inp.oninput(); }
+          inp.disabled = false;
+        };
+        inp.onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); const todos = $$('[data-mcta]', el); const sig = todos[todos.indexOf(inp) + 1]; inp.blur(); if (sig) sig.focus(); } };   // Enter: al siguiente
+      });
+      $$('[data-msug]', el).forEach(b => b.onclick = () => { const i = $(`[data-mcta="${b.dataset.msug}"]`); i.value = b.dataset.cod; i.oninput(); i.onchange(); });
+      if ($('#lote-as-cta')) $('#lote-as-cta').oninput = () => { $('#lote-as-den').textContent = nombre($('#lote-as-cta').value); };
+    }).catch(() => null);
+    $$('[data-mobs]', el).forEach(b => b.onclick = async () => {
+      const mv = r.movimientos.find(x => String(x.id) === b.dataset.mobs);
+      const v = await pedirTexto({ titulo: 'Observación para Cata', ayuda: `${mv.descripcion}: qué se compró o para qué (le aparece en la app de Asientos). Vacío para quitarla.`, etiqueta: 'Observación', boton: 'Guardar', minimo: 0, valor: mv.obs || '' });
+      if (v === null) return;
+      try { recargar(await api('/api/movimientos/' + mv.id, { method: 'POST', body: { accion: 'asiento_datos', obs: v } })); } catch (e) { toast(e.message, true); }
+    });
+    // Varios a la vez
+    const infoLote = () => { const n = $$('[data-msel]:checked', el).length; $('#lote-as')?.classList.toggle('hidden', !n); if ($('#lote-n')) $('#lote-n').textContent = `${n} elegido(s)`; };
+    $$('[data-msel]', el).forEach(c => c.onchange = infoLote);
+    if ($('#mov-todos')) $('#mov-todos').onchange = (e) => { $$('[data-msel]', el).forEach(c => { c.checked = e.target.checked; }); infoLote(); };
+    const elegidos = () => $$('[data-msel]:checked', el).map(c => Number(c.dataset.msel));
+    if ($('#b-lote-as')) $('#b-lote-as').onclick = () => conBoton($('#b-lote-as'), async () => { const v = $('#lote-as-cta').value.trim(); recargar(await lote(elegidos(), 'asiento', v ? { cuenta: v } : {})); toast(v ? `Por asiento, cuenta ${v}` : 'Por asiento (con la cuenta sugerida donde hay)'); });
+    if ($('#b-lote-no')) $('#b-lote-no').onclick = async () => { const nota = await pedirTexto({ titulo: 'No llevan comprobante ni asiento', ayuda: 'Por ejemplo, cuotas de algo que ya se imputó entero con la primera.', etiqueta: 'Motivo', valor: 'Cuota: ya se imputó con la primera', boton: 'Guardar', minimo: 3 }); if (nota) conBoton($('#b-lote-no'), async () => recargar(await lote(elegidos(), 'no_aplica', { nota }))); };
+    $$('[data-nolleva]', el).forEach(b => b.onclick = async () => { const nota = await pedirTexto({ titulo: 'No lleva comprobante ni asiento', ayuda: 'Por ejemplo, una cuota de algo que ya se imputó entero con la primera.', etiqueta: 'Motivo', valor: 'Cuota: ya se imputó con la primera', boton: 'Guardar', minimo: 3 }); if (nota) conBoton(b, async () => recargar(await api('/api/movimientos/' + b.dataset.nolleva, { method: 'POST', body: { accion: 'no_aplica', nota } }))); });
     $$('[data-pend]', el).forEach(b => b.onclick = () => conBoton(b, async () => recargar(await api('/api/movimientos/' + b.dataset.pend, { method: 'POST', body: { accion: 'pendiente' } }))));
   };
   $$('#seg-mov button').forEach(b => b.onclick = () => { filtro = b.dataset.f; sessionStorage.setItem('mov_filtro', filtro); $$('#seg-mov button').forEach(x => x.classList.toggle('on', x === b)); pintarFilas(); });
   pintarFilas();
   const bb = (sel, fn) => { const x = $(sel); if (x) x.onclick = () => conBoton(x, fn); };
   bb('#b-conc', async () => { pintarResumen(el, await api(`/api/resumenes/${R.id}/conciliar`, { method: 'POST' })); toast('Cruce actualizado'); });
-  bb('#b-cerrar', async () => { if (T.pendientes && !await confirmar(`Quedan ${T.pendientes} consumo(s) sin comprobante. ¿Cerrar igual?`)) return; pintarResumen(el, await api(`/api/resumenes/${R.id}/cerrar`, { method: 'POST' })); });
+  bb('#b-cerrar', async () => {
+    const sinCta = r.movimientos.filter(m => m.estado === 'sin_comprobante' && !m.cuenta).length;
+    const avisos = [T.pendientes ? `Quedan ${T.pendientes} consumo(s) sin comprobante.` : '', sinCta ? `${sinCta} de los que van por asiento no tienen cuenta: Cata la va a tener que elegir.` : ''].filter(Boolean);
+    if (avisos.length && !await confirmar(avisos.join('\n') + '\n¿Cerrar igual?')) return; pintarResumen(el, await api(`/api/resumenes/${R.id}/cerrar`, { method: 'POST' })); });
   bb('#b-reabrir', async () => pintarResumen(el, await api(`/api/resumenes/${R.id}/reabrir`, { method: 'POST' })));
   bb('#b-releer-res', async () => pintarResumen(el, await api(`/api/resumenes/${R.id}/releer`, { method: 'POST', body: { forzar: true } })));
   bb('#b-ver-pdf', async () => { const w = window.open('', '_blank'); const res = await api(`/api/resumenes/${R.id}/archivo`, { raw: true }); const u = URL.createObjectURL(await res.blob()); if (w) w.location = u; else location.href = u; });
