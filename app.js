@@ -49,6 +49,7 @@ try { S.token = localStorage.getItem('gastos_token'); } catch { /* sin storage *
 
 const $ = (sel, root = document) => root.querySelector(sel);
 const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
+const pl = (n, uno, varios) => `${n} ${Number(n) === 1 ? uno : varios}`;
 const esc = (v) => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const NIVEL = { carga: 1, aprobador: 2, admin: 3 };
 const puede = (rol) => S.user && NIVEL[S.user.rol] >= NIVEL[rol];
@@ -1314,14 +1315,14 @@ async function vistaInicio(el) {
     <div class="kpis">
       <a class="kpi ${pe('excepcion').n ? 'alerta' : ''}" href="#/revisar"><div class="et">Para revisar</div><div class="val">${pe('excepcion').n}</div><div class="sub">${$$corto(pe('excepcion').monto)}</div></a>
       <a class="kpi ${pe('lista').n ? 'ok' : ''}" href="${puede('aprobador') ? '#/shares' : '#/comprobantes'}"><div class="et">Listos para Shares</div><div class="val">${pe('lista').n}</div><div class="sub">${$$corto(pe('lista').monto)}</div></a>
-      <div class="kpi"><div class="et">Este mes · tarjeta</div><div class="val">${$$corto(mm.tc?.monto || 0)}</div><div class="sub">${mm.tc?.n || 0} comprobante(s)</div></div>
-      <div class="kpi"><div class="et">Este mes · efectivo</div><div class="val">${$$corto(mm.efectivo?.monto || 0)}</div><div class="sub">${mm.efectivo?.n || 0} comprobante(s)</div></div>
+      <div class="kpi"><div class="et">Este mes · tarjeta</div><div class="val">${$$corto(mm.tc?.monto || 0)}</div><div class="sub">${pl(mm.tc?.n || 0, 'comprobante', 'comprobantes')}</div></div>
+      <div class="kpi"><div class="et">Este mes · efectivo</div><div class="val">${$$corto(mm.efectivo?.monto || 0)}</div><div class="sub">${pl(mm.efectivo?.n || 0, 'comprobante', 'comprobantes')}</div></div>
       ${t.ahorro ? `<div class="kpi" title="Cada comprobante cargado en Shares con la app suma ${String(t.ahorro.minutos_por_comprobante).replace('.', ',')} min (se cambia en Configuración → Ajustes)"><div class="et">Tiempo ahorrado</div><div class="val">${fmtDuracion(t.ahorro.cargados_mes * t.ahorro.minutos_por_comprobante)}</div>
         <div class="sub">este mes · ${fmtDuracion(t.ahorro.cargados_total * t.ahorro.minutos_por_comprobante)} desde el inicio<br>~${String(t.ahorro.minutos_por_comprobante).replace('.', ',')} min por comprobante cargado</div></div>` : ''}
     </div>
     <div class="dos">
       <div class="panel"><div class="panel-titulo"><h2>Conciliación de la tarjeta</h2><a class="btn btn-ghost btn-chico" href="#/resumenes">Ver resúmenes</a></div>
-        ${t.resumenes_abiertos.length ? `<ul class="hist pad">${t.resumenes_abiertos.map(r => `<li><a href="#/resumen/${r.id}"><b>${esc([r.banco, r.tarjeta].filter(Boolean).join(' · ') || 'Resumen')}</b> cierre ${fmtF(r.fecha_cierre)}</a> — ${r.pendientes ? `<span class="txt-neg">${r.pendientes} consumo(s) sin comprobante</span>` : 'todo conciliado'} de ${r.consumos}</li>`).join('')}</ul>`
+        ${t.resumenes_abiertos.length ? `<ul class="hist pad">${t.resumenes_abiertos.map(r => `<li><a href="#/resumen/${r.id}"><b>${esc([r.banco, r.tarjeta].filter(Boolean).join(' · ') || 'Resumen')}</b> cierre ${fmtF(r.fecha_cierre)}</a> — ${r.pendientes ? `<span class="txt-neg">${pl(r.pendientes, 'consumo', 'consumos')} sin comprobante</span>` : 'todo conciliado'} de ${r.consumos}</li>`).join('')}</ul>`
         : '<div class="vacio">No hay resúmenes abiertos. Cuando llegue el de la tarjeta, subilo en "Resúmenes".</div>'}
         ${pend ? '' : ''}</div>
       <div class="panel"><div class="panel-titulo"><h2>Últimos cargados</h2><a class="btn btn-ghost btn-chico" href="#/comprobantes">Ver todos</a></div>
@@ -1579,7 +1580,7 @@ async function vistaShares(el) {
       <td class="mono">${esc(TIPOS[c.tipo_cbte_arca] || '')} ${nroCbteC(c)}</td><td class="mono">${fmtF(c.fecha_emision)}</td><td class="td-cuenta"><input class="in-cuenta mono" list="dl-cuentas" data-cta="${c.id}" value="${esc(c.cuenta ?? '')}" placeholder="Cuenta" aria-label="Cuenta del comprobante #${c.id}"><small class="sub-celda" data-den="${c.id}">${esc(c.cuenta_denominacion || nombreCuenta(c.cuenta) || 'Sin cuenta')}</small></td><td class="num"><b>${$$m(c.total)}</b></td></tr>`).join('') || '<tr><td colspan="7" class="vacio">No hay nada listo para enviar.</td></tr>'}
     </tbody></table></div></div>
     ${r.comprobantes.length ? `<div class="barra-acciones"><div class="principal" id="tot-sel"></div><button class="btn btn-negro" id="b-env">${ICO.send}Enviar seleccionados</button></div>` : ''}<div id="res-env"></div>`;
-  const pintarTot = () => { const s = r.comprobantes.filter(c => sel.has(c.id)); const t = $('#tot-sel'); if (t) t.innerHTML = `<b>${s.length}</b> seleccionado(s) · ${$$m(s.reduce((a, c) => a + (c.total || 0), 0))}`; };
+  const pintarTot = () => { const s = r.comprobantes.filter(c => sel.has(c.id)); const t = $('#tot-sel'); if (t) t.innerHTML = `<b>${s.length}</b> ${s.length === 1 ? 'seleccionado' : 'seleccionados'} · ${$$m(s.reduce((a, c) => a + (c.total || 0), 0))}`; };
   $$('[data-id]', el).forEach(ch => ch.onchange = () => { ch.checked ? sel.add(Number(ch.dataset.id)) : sel.delete(Number(ch.dataset.id)); pintarTot(); });
   const ct = $('#chk-todo'); if (ct) ct.onchange = () => { $$('[data-id]', el).forEach(ch => { ch.checked = ct.checked; ch.onchange(); }); };
   pintarTot();
@@ -1614,7 +1615,7 @@ async function vistaShares(el) {
   const be = $('#b-env');
   if (be) be.onclick = () => conBoton(be, async () => {
     if (!sel.size) throw new Error('Elegí al menos uno.');
-    if (!await confirmar(`¿Enviar ${sel.size} comprobante(s) a Shares?`)) return;
+    if (!await confirmar(`¿Enviar ${pl(sel.size, 'comprobante', 'comprobantes')} a Shares?`)) return;
     const res = (await api('/api/shares/enviar', { method: 'POST', body: { ids: [...sel] } })).resultados;
     const mal = res.filter(x => !x.ok);
     toast(mal.length ? `${res.length - mal.length} cargados, ${mal.length} con error` : `${res.length} cargados en Shares`, !!mal.length);
@@ -1632,7 +1633,7 @@ const badgeMov = (e) => `<span class="badge ${(EST_MOV[e] || [])[1] || ''}">${es
 
 // 1.11.0: cuenta del consumo que va por asiento, editable en la fila (como en Facturas → Enviar a Shares)
 function celdaCuentaMov(m, sug, editable) {
-  const obs = `<button type="button" class="btn-link small obs-btn" data-mobs="${m.id}" title="${esc(m.obs || 'Agregar una observación para Cata')}">${m.obs ? 'Obs.: ' + esc(String(m.obs).slice(0, 34)) + (String(m.obs).length > 34 ? '…' : '') : '+ Observación'}</button>`;
+  const obs = `<button type="button" class="btn-link small obs-btn" data-mobs="${m.id}" title="${esc(m.obs || 'Agregar una observación para contabilidad')}">${m.obs ? 'Obs.: ' + esc(String(m.obs).slice(0, 34)) + (String(m.obs).length > 34 ? '…' : '') : '+ Observación'}</button>`;
   if (!editable) return `<b class="mono">${esc(m.cuenta || '—')}</b><small class="sub-celda">${esc(m.cuenta_denominacion || 'Sin cuenta')}</small>${m.obs ? `<small class="sub-celda"><i>${esc(m.obs)}</i></small>` : ''}`;
   return `<input class="in-cuenta mono" list="dl-ctas-todas" data-mcta="${m.id}" value="${esc(m.cuenta ?? '')}" placeholder="Cuenta" inputmode="search" aria-label="Cuenta del consumo">
     <small class="sub-celda" data-mden="${m.id}">${esc(m.cuenta_denominacion || (m.cuenta ? '' : 'Sin cuenta'))}</small>
@@ -1652,11 +1653,11 @@ async function modalAsiento(m, sug, accion, alTerminar) {
   const ini = m.cuenta || sug?.codigo || '';
   const nombre = (cod) => ctas.find(c => String(c.codigo_concepto) === String(cod))?.denominacion || '';
   modal(`<h2>Va por asiento</h2>
-    <p class="muted" style="margin-top:-4px">${esc(m.descripcion)} · <b>${m.moneda === 'USD' ? 'USD ' + fmtNum.format(m.importe) : $$m(m.importe)}</b> · ${fmtF(m.fecha)}<br>Cuando cierres el resumen, a Cata le llega en la app de Asientos con esta cuenta y esta observación.</p>
+    <p class="muted" style="margin-top:-4px">${esc(m.descripcion)} · <b>${m.moneda === 'USD' ? 'USD ' + fmtNum.format(m.importe) : $$m(m.importe)}</b> · ${fmtF(m.fecha)}<br>Al cerrar el resumen, el consumo se envía a contabilidad con esta cuenta y esta observación.</p>
     <datalist id="dl-ctas-todas">${ctas.map(c => `<option value="${c.codigo_concepto}">${esc(c.denominacion)}</option>`).join('')}</datalist>
     <div class="campo"><label>Cuenta contable</label><input id="as-cta" class="mono" list="dl-ctas-todas" inputmode="numeric" autocomplete="off" placeholder="Código o nombre de la cuenta" value="${esc(ini)}">
       <div class="ayuda" id="as-cta-nom">${esc(nombre(ini))}${!m.cuenta && sug ? ' · la última vez se imputó acá' : ''}</div></div>
-    <div class="campo"><label>Observación para Cata <span class="muted">(opcional)</span></label><textarea id="as-obs" rows="2" placeholder="Ej.: compra de moldes para alfajores">${esc(m.obs || '')}</textarea></div>
+    <div class="campo"><label>Observación para contabilidad <span class="muted">(opcional)</span></label><textarea id="as-obs" rows="2" placeholder="Ej.: compra de moldes para alfajores">${esc(m.obs || '')}</textarea></div>
     <div class="acciones" style="justify-content:flex-end"><button class="btn" id="as-no">Cancelar</button><button class="btn btn-acento" id="as-ok">Guardar</button></div>`, {
     alMontar: (el, cerrar) => {
       const inp = $('#as-cta', el);
@@ -1671,7 +1672,7 @@ async function modalAsiento(m, sug, accion, alTerminar) {
         const cuenta = inp.value.trim();
         if (cuenta && !nombre(cuenta)) throw new Error('Esa cuenta no está en el plan de cuentas.');
         const n = await api('/api/movimientos/' + m.id, { method: 'POST', body: { accion, cuenta: cuenta || null, obs: $('#as-obs', el).value } });
-        cerrar(); alTerminar(n); toast(cuenta ? 'Guardado' : 'Guardado sin cuenta: Cata la elige');
+        cerrar(); alTerminar(n); toast(cuenta ? 'Guardado' : 'Guardado sin cuenta: la asigna contabilidad');
       });
     },
   });
@@ -1682,7 +1683,7 @@ async function vistaResumenes(el) {
   const s = r.comprobantes_sin_resumen || {};
   el.innerHTML = `<div class="encabezado"><div><h1>Resúmenes de la tarjeta</h1><p>Subí el PDF del resumen: la app lista cada consumo y lo cruza con los comprobantes cargados. Lo que quede sin comprobante es lo que hay que pedir (o va por asiento).</p></div>
       <div class="acciones"><button class="btn btn-acento" id="b-subir-res">${ICO.upload}Subir resumen</button></div></div>
-    ${s.n ? `<a class="panel panel-pad aviso-pagos" href="#/comprobantes">${ICO.info}<span>${s.n} comprobante(s) de tarjeta (${$$m(s.monto)}) todavía no aparecen en ningún resumen: se cruzan solos cuando subas el próximo.</span>${ICO.arrow}</a>` : ''}
+    ${s.n ? `<a class="panel panel-pad aviso-pagos" href="#/comprobantes">${ICO.info}<span>${pl(s.n, 'comprobante', 'comprobantes')} de tarjeta (${$$m(s.monto)}) todavía no aparecen en ningún resumen: se cruzan solos cuando subas el próximo.</span>${ICO.arrow}</a>` : ''}
     <div class="panel"><div class="tabla-wrap"><table><thead><tr><th>Resumen</th><th>Cierre</th><th>Estado</th><th>Consumos</th><th>Con comprobante</th><th>Faltan</th><th class="num">Saldo</th></tr></thead><tbody>
     ${r.resumenes.map(x => `<tr class="click" data-id="${x.id}"><td><b>${esc([x.banco, x.tarjeta].filter(Boolean).join(' · ') || 'Resumen #' + x.id)}</b><small class="sub-celda">subido por ${esc(String(x.creado_por || '').split('@')[0])} · ${fmtFH(x.creado_at)}</small></td>
       <td class="mono">${fmtF(x.fecha_cierre)}</td><td>${x.estado === 'abierto' ? '<span class="badge b-acc">Abierto</span>' : x.estado === 'cerrado' ? '<span class="badge b-cargada">Cerrado</span>' : x.estado === 'leyendo' ? '<span class="badge b-recibida">Leyendo</span>' : `<span class="badge b-critica">No se pudo leer</span><small class="sub-celda">${esc(trunc(x.error_proceso || '', 80))}</small>`}</td>
@@ -1726,7 +1727,7 @@ function pintarResumen(el, r) {
       <div class="kpi"><div class="et">Van por asiento</div><div class="val">${T.sin_comprobante}</div><div class="sub">intereses, sellos, sin factura</div></div>
     </div>
     <div class="seg" id="seg-mov">${[['pendiente', 'Faltan comprobantes'], ['todos', 'Todos'], ['conciliado', 'Con comprobante'], ['sin_comprobante', 'Por asiento']].map(([k, t]) => `<button data-f="${k}" class="${k === filtro ? 'on' : ''}">${t}</button>`).join('')}</div>
-    ${Object.keys(r.propuestas || {}).length ? `<div class="aviso-prop">${ICO.check}<span><b>${Object.keys(r.propuestas).length} consumo(s) con propuesta</b>: varios tickets del mismo comercio y día, o un descuento de hasta 10%. Revisala y tocá <b>Vincular</b>.</span></div>` : ''}
+    ${Object.keys(r.propuestas || {}).length ? `<div class="aviso-prop">${ICO.check}<span><b>${pl(Object.keys(r.propuestas).length, 'consumo', 'consumos')} con propuesta</b>: varios tickets del mismo comercio y día, o un descuento de hasta 10%. Revisala y tocá <b>Vincular</b>.</span></div>` : ''}
     ${abierto ? `<div class="lote-asiento hidden" id="lote-as"><b id="lote-n"></b><input class="in-cuenta mono" list="dl-ctas-todas" id="lote-as-cta" placeholder="Cuenta (o la sugerida)" aria-label="Cuenta para los elegidos"><span class="small muted" id="lote-as-den"></span>
       <button class="btn btn-chico btn-acento" id="b-lote-as">Van por asiento</button><button class="btn btn-chico btn-ghost" id="b-lote-no">No llevan</button></div>` : ''}
     <datalist id="dl-ctas-todas"></datalist>
@@ -1758,7 +1759,7 @@ function pintarResumen(el, r) {
     $$('[data-prop]', el).forEach(b => b.onclick = () => conBoton(b, async () => {
       const p = P[b.dataset.prop];
       recargar(await api('/api/movimientos/' + b.dataset.prop, { method: 'POST', body: { accion: 'vincular', comprobante_ids: p.ids } }));
-      toast(p.diferencia ? `Vinculado. Diferencia de ${$$m(Math.abs(p.diferencia))} anotada para Cata` : 'Vinculado');
+      toast(p.diferencia ? `Vinculado. Diferencia de ${$$m(Math.abs(p.diferencia))} registrada para el asiento de la tarjeta` : 'Vinculado');
     }));
     // 1.10.0: va por asiento → cuenta contable (con la última usada como sugerencia) y observación para Cata
     // 1.11.0: "Asiento" pasa directo (con la cuenta sugerida, si hay); la cuenta se elige o cambia en la misma fila
@@ -1786,12 +1787,12 @@ function pintarResumen(el, r) {
     }).catch(() => null);
     $$('[data-mobs]', el).forEach(b => b.onclick = async () => {
       const mv = r.movimientos.find(x => String(x.id) === b.dataset.mobs);
-      const v = await pedirTexto({ titulo: 'Observación para Cata', ayuda: `${mv.descripcion}: qué se compró o para qué (le aparece en la app de Asientos). Vacío para quitarla.`, etiqueta: 'Observación', boton: 'Guardar', minimo: 0, valor: mv.obs || '' });
+      const v = await pedirTexto({ titulo: 'Observación para contabilidad', ayuda: `${mv.descripcion}: qué se compró o para qué. Se ve en el asiento de la tarjeta. Dejalo vacío para quitarla.`, etiqueta: 'Observación', boton: 'Guardar', minimo: 0, valor: mv.obs || '' });
       if (v === null) return;
       try { recargar(await api('/api/movimientos/' + mv.id, { method: 'POST', body: { accion: 'asiento_datos', obs: v } })); } catch (e) { toast(e.message, true); }
     });
     // Varios a la vez
-    const infoLote = () => { const n = $$('[data-msel]:checked', el).length; $('#lote-as')?.classList.toggle('hidden', !n); if ($('#lote-n')) $('#lote-n').textContent = `${n} elegido(s)`; };
+    const infoLote = () => { const n = $$('[data-msel]:checked', el).length; $('#lote-as')?.classList.toggle('hidden', !n); if ($('#lote-n')) $('#lote-n').textContent = `${n} ${n === 1 ? 'elegido' : 'elegidos'}`; };
     $$('[data-msel]', el).forEach(c => c.onchange = infoLote);
     if ($('#mov-todos')) $('#mov-todos').onchange = (e) => { $$('[data-msel]', el).forEach(c => { c.checked = e.target.checked; }); infoLote(); };
     const elegidos = () => $$('[data-msel]:checked', el).map(c => Number(c.dataset.msel));
@@ -1808,8 +1809,8 @@ function pintarResumen(el, r) {
     // 1.11.2: al cerrar, lo que sigue sin ticket pasa solo a "va por asiento" (con la cuenta sugerida donde hay)
     const sug = r.sugerencias || {};
     const sinCta = r.movimientos.filter(m => (m.estado === 'sin_comprobante' && !m.cuenta) || (m.estado === 'pendiente' && !sug[m.id])).length;
-    const avisos = [T.pendientes ? `Los ${T.pendientes} consumo(s) que siguen sin ticket pasan a "va por asiento". Si alguno no lleva (una cuota, por ejemplo), marcalo antes con "No lleva".` : '',
-      sinCta ? `${sinCta} de los que van por asiento quedan sin cuenta: Cata la va a tener que elegir.` : ''].filter(Boolean);
+    const avisos = [T.pendientes ? `${T.pendientes === 1 ? 'El consumo que sigue' : `Los ${T.pendientes} consumos que siguen`} sin ticket ${T.pendientes === 1 ? 'pasa' : 'pasan'} a "va por asiento". Si alguno no lleva (una cuota, por ejemplo), marcalo antes con "No lleva".` : '',
+      sinCta ? `${pl(sinCta, 'consumo por asiento queda', 'consumos por asiento quedan')} sin cuenta contable: la asigna contabilidad.` : ''].filter(Boolean);
     if (avisos.length && !await confirmar(avisos.join('\n\n') + '\n\n¿Cerrar el resumen?', { boton: 'Cerrar resumen' })) return; pintarResumen(el, await api(`/api/resumenes/${R.id}/cerrar`, { method: 'POST' })); });
   bb('#b-reabrir', async () => pintarResumen(el, await api(`/api/resumenes/${R.id}/reabrir`, { method: 'POST' })));
   bb('#b-releer-res', async () => pintarResumen(el, await api(`/api/resumenes/${R.id}/releer`, { method: 'POST', body: { forzar: true } })));
@@ -1817,13 +1818,13 @@ function pintarResumen(el, r) {
   const difs = r.movimientos.filter(m => m.estado === 'conciliado' && Math.abs(Number(m.diferencia) || 0) >= 1);
   const filaDif = (m) => [m.fecha || '', m.descripcion, [m.comprobante_id, ...(m.extras || []).map(x => x.id)].filter(Boolean).map(i => '#' + i).join(' + '), m.razon_social_emisor || '', r2c(Number(m.cbte_total || 0) + (m.extras || []).reduce((a, x) => a + Number(x.total || 0), 0)), r2c(Number(m.cbte_total || 0) + (m.extras || []).reduce((a, x) => a + Number(x.total || 0), 0) - m.diferencia), r2c(m.diferencia), m.diferencia > 0 ? 'Descuentos' : 'Pagado de más'];
   if ($('#b-dif-csv')) $('#b-dif-csv').onclick = () => descargarCsv(`diferencias_resumen_${R.id}_${R.fecha_cierre || ''}.csv`, [
-    ['Fecha', 'Consumo', 'Comprobante(s)', 'Comercio', 'Ticket', 'Pagado', 'Diferencia', 'Cuenta'], ...difs.map(filaDif),
+    ['Fecha', 'Consumo', 'Comprobantes', 'Comercio', 'Ticket', 'Pagado', 'Diferencia', 'Cuenta'], ...difs.map(filaDif),
     [], ['', '', '', '', '', 'Descuentos', r2c(r.diferencias.descuentos), ''], ['', '', '', '', '', 'Pagado de más', r2c(-r.diferencias.de_mas), ''], ['', '', '', '', '', 'Neto', r2c(r.diferencias.neto), r.diferencias.neto >= 0 ? 'Descuentos' : 'Pagado de más']]);
   if ($('#b-dif-copiar')) $('#b-dif-copiar').onclick = async () => {
     const txt = [`Diferencias del resumen ${[R.banco, R.tarjeta].filter(Boolean).join(' ')} (cierre ${fmtF(R.fecha_cierre)}):`,
       ...difs.map(m => `· ${fmtF(m.fecha)} ${m.descripcion} — ${[m.comprobante_id, ...(m.extras || []).map(x => x.id)].map(i => '#' + i).join(' + ')} — ${m.diferencia > 0 ? 'descuento' : 'pagado de más'} ${$$m(Math.abs(m.diferencia))}`),
       `Neto: ${$$m(Math.abs(r.diferencias.neto))} a ${r.diferencias.neto >= 0 ? 'descuentos' : 'pagado de más'}.`].join('\n');
-    try { await navigator.clipboard.writeText(txt); toast('Copiado: pegáselo a Cata'); } catch (e) { toast('No se pudo copiar', true); }
+    try { await navigator.clipboard.writeText(txt); toast('Copiado'); } catch (e) { toast('No se pudo copiar', true); }
   };
   $('#b-csv-res').onclick = () => descargarCsv(`resumen_${R.id}_${R.fecha_cierre || ''}.csv`, [
     ['Fecha', 'Descripción', 'Cuota', 'Moneda', 'Importe', 'Tipo', 'Estado', 'Comprobante', 'Comercio', 'Nota'],
@@ -1843,13 +1844,13 @@ function panelDiferencias(r) {
   const D = r.diferencias;
   if (!D || !D.cantidad) return '';
   const filas = r.movimientos.filter(m => m.estado === 'conciliado' && Math.abs(Number(m.diferencia) || 0) >= 1);
-  return `<h3 class="dif-t">Diferencias para Cata</h3>
+  return `<h3 class="dif-t">Diferencias ticket − pagado</h3>
     <div class="panel"><div class="panel-pad" style="display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between">
-      <p style="margin:0 0 6px">Consumos con ticket donde la tarjeta cobró otra cosa: el gasto se cargó por el ticket y la diferencia se ajusta en el asiento de la tarjeta. <b>Al cerrar el resumen le llegan solas a Cata</b> en Asientos → Tarjetas (si se pagó menos van a Descuentos obtenidos, si se pagó más, a la cuenta de Pagado de más).</p>
+      <p style="margin:0 0 6px">Consumos con ticket donde la tarjeta cobró otra cosa: el gasto se cargó por el ticket y la diferencia se ajusta en el asiento de la tarjeta. Al cerrar el resumen se incluyen automáticamente en el asiento de la tarjeta: lo pagado de menos va a Descuentos obtenidos y lo pagado de más, a la cuenta de Pagado de más.</p>
       <p style="margin:0">Diferencia neta del resumen: <b>${$$m(Math.abs(D.neto))}</b> a <b>${D.neto >= 0 ? 'descuentos' : 'pagado de más'}</b>
         <span class="muted">(descuentos ${$$m(D.descuentos)}${D.de_mas ? ` − pagado de más ${$$m(D.de_mas)}` : ''})</span></p>
-      <span class="acciones"><button class="btn btn-chico" id="b-dif-copiar">Copiar para Cata</button><button class="btn btn-chico" id="b-dif-csv">Excel</button></span></div>
-      <div class="tabla-wrap"><table><thead><tr><th>Fecha</th><th>Consumo</th><th>Comprobante(s)</th><th class="num">Ticket</th><th class="num">Pagado</th><th class="num">Diferencia</th><th>Va a</th></tr></thead><tbody>
+      <span class="acciones"><button class="btn btn-chico" id="b-dif-copiar">Copiar</button><button class="btn btn-chico" id="b-dif-csv">Excel</button></span></div>
+      <div class="tabla-wrap"><table><thead><tr><th>Fecha</th><th>Consumo</th><th>Comprobantes</th><th class="num">Ticket</th><th class="num">Pagado</th><th class="num">Diferencia</th><th>Va a</th></tr></thead><tbody>
       ${filas.map(m => { const t = Number(m.cbte_total || 0) + (m.extras || []).reduce((a, x) => a + Number(x.total || 0), 0); return `<tr><td class="mono">${fmtF(m.fecha)}</td><td>${esc(m.descripcion)}</td>
         <td>${[m.comprobante_id, ...(m.extras || []).map(x => x.id)].map(i => `<a href="#/comprobante/${i}">#${i}</a>`).join(' + ')}</td>
         <td class="num">${$$m(t)}</td><td class="num">${$$m(t - m.diferencia)}</td><td class="num"><b class="${m.diferencia > 0 ? 'txt-pos' : 'txt-neg'}">${$$m(m.diferencia)}</b></td><td>${m.diferencia > 0 ? 'Descuentos' : 'Pagado de más'}</td></tr>`; }).join('')}
@@ -1877,7 +1878,7 @@ async function modalVincular(movId, alTerminar) {
   const usd = m.moneda === 'USD';
   const plata = (n) => usd ? 'USD ' + fmtNum.format(n) : $$m(n);
   modal(`<h2>Vincular comprobante</h2><p class="muted">Consumo: <b>${esc(m.descripcion)}</b> · ${fmtF(m.fecha)} · ${plata(m.importe)}${cuota ? ` (cuota ${esc(m.cuota)}: compra de ${plata(pagado)})` : ''}</p>
-    <p class="ayuda" style="margin-top:-6px">Si el comercio hizo la factura en varios tickets, tildá todos. Si se pagó menos que el ticket (cupón), vinculalo igual: la diferencia queda anotada para Cata.</p>
+    <p class="ayuda" style="margin-top:-6px">Si el comercio hizo la factura en varios tickets, tildá todos. Si se pagó menos que el ticket (cupón), vinculalo igual: la diferencia se registra para el asiento de la tarjeta.</p>
     <input id="q-vinc" placeholder="Filtrar por comercio o importe" style="margin-bottom:10px">
     <div class="tabla-wrap tabla-scroll" style="max-height:46vh"><table><tbody id="tb-vinc">${r.candidatos.map(c => `<tr class="click" data-c="${c.id}" data-total="${Number(c.total) || 0}" data-txt="${esc((nombreProv(c) + ' ' + c.total).toLowerCase())}"><td><input type="checkbox" aria-label="Elegir"></td><td>${badgeMedio(c.medio_pago)}</td><td><b>${esc(nombreProv(c))}</b><small class="sub-celda">#${c.id} · ${badgeEstado(c.estado)}</small></td><td class="mono">${fmtF(c.fecha_emision)}</td><td class="num"><b>${$$m(c.total)}</b></td></tr>`).join('') || '<tr><td class="vacio">No hay comprobantes sin vincular.</td></tr>'}</tbody></table></div>
     <div class="vinc-pie"><span id="vinc-suma" class="muted">Elegí uno o más tickets.</span><button class="btn btn-acento" id="b-vinc" disabled>Vincular</button></div>`, {
@@ -2076,7 +2077,7 @@ async function vistaGuia(el) {
       <p><b>1.</b> En "Resúmenes y conciliación" subí el PDF del resumen.</p>
       <p><b>2.</b> La app lista cada consumo y lo cruza solo con los comprobantes de tarjeta por importe y fecha.</p>
       <p><b>3.</b> En "Faltan comprobantes" quedan los que no tienen factura: cargala desde ahí mismo ("Cargar"), vinculá una ya cargada o marcala "Asiento" si no tiene factura.</p>
-      <p><b>Varios tickets o descuento.</b> Si el comercio hizo la factura en varios tickets (mismo comercio y día), o se pagó menos que el ticket por un cupón, la app lo propone en el consumo: revisalo y tocá <b>Vincular</b>. A mano, en "Vincular" podés tildar varios tickets. El gasto va por lo que dice cada ticket; la diferencia queda en "Diferencias para Cata", neteada (si se pagó menos, a descuentos; si se pagó más, a pagado de más), con <b>Copiar para Cata</b> y Excel.</p>
+      <p><b>Varios tickets o descuento.</b> Si el comercio hizo la factura en varios tickets (mismo comercio y día), o se pagó menos que el ticket por un cupón, la app lo propone en el consumo: revisalo y tocá <b>Vincular</b>. A mano, en "Vincular" podés tildar varios tickets. El gasto va por lo que dice cada ticket; la diferencia queda en "Diferencias ticket − pagado", neteada (si se pagó menos, a descuentos; si se pagó más, a pagado de más), y se incluye en el asiento de la tarjeta al cerrar el resumen.</p>
       <p><b>4.</b> Intereses, sellos y percepciones del banco se marcan solos como "Va por asiento". Las cuotas 2 en adelante no se cruzan (la factura va con la primera).</p>
       <p class="muted">Cuando no quede nada pendiente, cerrá el resumen.</p>
     </div></div>`;
