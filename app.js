@@ -354,6 +354,8 @@ const ICO = {
   sliders: svgI('<path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/>'),
   camara: svgI('<path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/>'),
   tarjeta: svgI('<rect x="2" y="5" width="20" height="14" rx="2"/><path d="M2 10h20M6 15h4"/>'),
+  mas: svgI('<circle cx="5" cy="12" r="1.4"/><circle cx="12" cy="12" r="1.4"/><circle cx="19" cy="12" r="1.4"/>'),
+  link: svgI('<path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7"/><path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"/>'),
   book: svgI('<path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20V3H6.5A2.5 2.5 0 0 0 4 5.5z"/><path d="M4 19.5A2.5 2.5 0 0 0 6.5 22H20v-5"/>'),
 };
 const COLORES_AV = ['#b0254a', '#2d5bba', '#1f7a45', '#a85a07', '#6b4bb8', '#0f7d86', '#7a4a2e', '#c0392b'];
@@ -1635,9 +1637,11 @@ const badgeMov = (e) => `<span class="badge ${(EST_MOV[e] || [])[1] || ''}">${es
 function celdaCuentaMov(m, sug, editable) {
   const obs = `<button type="button" class="btn-link small obs-btn" data-mobs="${m.id}" title="${esc(m.obs || 'Agregar una observación para contabilidad')}">${m.obs ? 'Obs.: ' + esc(String(m.obs).slice(0, 34)) + (String(m.obs).length > 34 ? '…' : '') : '+ Observación'}</button>`;
   if (!editable) return `<b class="mono">${esc(m.cuenta || '—')}</b><small class="sub-celda">${esc(m.cuenta_denominacion || 'Sin cuenta')}</small>${m.obs ? `<small class="sub-celda"><i>${esc(m.obs)}</i></small>` : ''}`;
-  return `<input class="in-cuenta mono" list="dl-ctas-todas" data-mcta="${m.id}" value="${esc(m.cuenta ?? '')}" placeholder="Cuenta" inputmode="search" aria-label="Cuenta del consumo">
-    <small class="sub-celda" data-mden="${m.id}">${esc(m.cuenta_denominacion || (m.cuenta ? '' : 'Sin cuenta'))}</small>
-    ${!m.cuenta && sug ? `<button type="button" class="btn-link small" data-msug="${m.id}" data-cod="${sug.codigo}">Usar ${esc(sug.codigo)} · ${esc(sug.denominacion)} (la última vez)</button>` : ''}${obs}`;
+  // 2026-12-15: todo en un renglón (cuenta, nombre, sugerencia y observación como íconos con su detalle en el tooltip)
+  const obsIc = `<button type="button" class="ib ${m.obs ? 'ib-on' : ''}" data-mobs="${m.id}" title="${esc(m.obs ? 'Observación: ' + m.obs : 'Agregar una observación para contabilidad')}" aria-label="Observación">${ICO.chat}</button>`;
+  return `<span class="cta-linea"><input class="in-cuenta mono" list="dl-ctas-todas" data-mcta="${m.id}" value="${esc(m.cuenta ?? '')}" placeholder="Cuenta" inputmode="search" aria-label="Cuenta del consumo">
+    <span class="cta-den" data-mden="${m.id}" title="${esc(m.cuenta_denominacion || '')}">${esc(m.cuenta_denominacion || (m.cuenta ? '' : 'Sin cuenta'))}</span>
+    ${!m.cuenta && sug ? `<button type="button" class="chip-sug" data-msug="${m.id}" data-cod="${sug.codigo}" title="Usar la cuenta de la última vez: ${esc(sug.codigo)} · ${esc(sug.denominacion)}">Usar ${esc(sug.codigo)}</button>` : ''}${obsIc}</span>`;
 }
 function asientoHtml(m, sug) {
   if (m.cuenta) return `<small class="sub-celda asiento-cta">→ <b>${esc(m.cuenta)}</b> ${esc(m.cuenta_denominacion || '')}${m.obs ? ` · <i>${esc(m.obs)}</i>` : ''}</small>`;
@@ -1728,7 +1732,7 @@ function pintarResumen(el, r) {
     </div>
     <div class="seg" id="seg-mov">${[['pendiente', 'Faltan comprobantes'], ['todos', 'Todos'], ['conciliado', 'Con comprobante'], ['sin_comprobante', 'Por asiento']].map(([k, t]) => `<button data-f="${k}" class="${k === filtro ? 'on' : ''}">${t}</button>`).join('')}</div>
     ${Object.keys(r.propuestas || {}).length ? `<div class="aviso-prop">${ICO.check}<span><b>${pl(Object.keys(r.propuestas).length, 'consumo', 'consumos')} con propuesta</b>: varios tickets del mismo comercio y día, o un descuento de hasta 10%. Revisala y tocá <b>Vincular</b>.</span></div>` : ''}
-    ${abierto ? `<div class="lote-asiento hidden" id="lote-as"><b id="lote-n"></b><input class="in-cuenta mono" list="dl-ctas-todas" id="lote-as-cta" placeholder="Cuenta (o la sugerida)" aria-label="Cuenta para los elegidos"><span class="small muted" id="lote-as-den"></span>
+    ${abierto ? `<div class="lote-asiento hidden" id="lote-as"><b id="lote-n"></b><input class="in-cuenta mono" list="dl-ctas-todas" id="lote-as-cta" placeholder="Cuenta contable (opcional)" aria-label="Cuenta para los elegidos"><span class="small muted" id="lote-as-den"></span>
       <button class="btn btn-chico btn-acento" id="b-lote-as">Van por asiento</button><button class="btn btn-chico btn-ghost" id="b-lote-no">No llevan</button></div>` : ''}
     <datalist id="dl-ctas-todas"></datalist>
     <div class="panel"><div class="tabla-wrap"><table><thead><tr>${abierto ? '<th class="th-sel"><input type="checkbox" id="mov-todos" aria-label="Elegir todos"></th>' : ''}<th>Fecha</th><th>Consumo</th><th class="num">Importe</th><th>Estado</th><th>Comprobante / cuenta</th><th></th></tr></thead><tbody id="tb-mov"></tbody></table></div></div>
@@ -1741,19 +1745,32 @@ function pintarResumen(el, r) {
     $('#tb-mov').innerHTML = ms.map(m => `<tr data-mov="${m.id}">
       ${abierto ? `<td class="th-sel">${elegible(m) ? `<input type="checkbox" data-msel="${m.id}" aria-label="Elegir">` : ''}</td>` : ''}
       <td class="mono">${fmtF(m.fecha)}</td>
-      <td><b>${esc(m.descripcion)}</b>${m.cuota ? `<small class="sub-celda">cuota ${esc(m.cuota)}</small>` : ''}${m.nota && m.estado !== 'sin_comprobante' ? `<small class="sub-celda">${esc(m.nota)}</small>` : ''}${abierto && P[m.id] ? propuestaHtml(m, P[m.id]) : ''}</td>
+      <td class="td-desc"><span class="desc-linea"><b class="desc-1" title="${esc([m.descripcion, m.cuota ? 'cuota ' + m.cuota : '', m.nota && m.estado !== 'sin_comprobante' ? m.nota : ''].filter(Boolean).join(' · '))}">${esc(m.descripcion)}</b>${m.cuota ? `<span class="chip-cuota">cuota ${esc(m.cuota)}</span>` : ''}</span>${abierto && P[m.id] ? propuestaHtml(m, P[m.id]) : ''}</td>
       <td class="num"><b class="${m.importe < 0 ? 'txt-neg' : ''}">${m.moneda === 'USD' ? 'USD ' + fmtNum.format(m.importe) : $$m(m.importe)}</b></td>
-      <td>${badgeMov(m.estado)}${m.conciliado_por === 'auto' ? '<small class="sub-celda">cruzado automáticamente</small>' : ''}</td>
-      <td class="${m.estado === 'sin_comprobante' ? 'td-cuenta' : ''}">${m.estado === 'sin_comprobante' ? celdaCuentaMov(m, SUG[m.id], abierto) : m.comprobante_id ? `<a href="#/comprobante/${m.comprobante_id}">#${m.comprobante_id} ${esc(m.razon_social_emisor || '')}</a><small class="sub-celda">${fmtF(m.cbte_fecha)} · ${$$m(m.cbte_total)}</small>` : '—'}
-        ${(m.extras || []).map(x => `<small class="sub-celda">+ <a href="#/comprobante/${x.id}">#${x.id}</a> · ${$$m(x.total)}</small>`).join('')}
+      <td class="td-est"${m.conciliado_por === 'auto' ? ' title="Vinculado automáticamente"' : ''}>${badgeMov(m.estado)}</td>
+      <td class="${m.estado === 'sin_comprobante' ? 'td-cuenta' : ''}">${m.estado === 'sin_comprobante' ? celdaCuentaMov(m, SUG[m.id], abierto) : m.comprobante_id ? `<span class="cbte-linea"><a href="#/comprobante/${m.comprobante_id}" title="${esc(`${fmtF(m.cbte_fecha)} · ${$$m(m.cbte_total)}`)}">#${m.comprobante_id} ${esc(m.razon_social_emisor || '')}</a>${(m.extras || []).map(x => `<a class="chip-cuota" href="#/comprobante/${x.id}" title="${esc($$m(x.total))}">+#${x.id}</a>`).join('')}</span>` : '—'}
         ${Math.abs(Number(m.diferencia) || 0) >= 1 ? `<span class="badge ${m.diferencia > 0 ? 'b-acc' : 'b-warn'}" title="Ticket − pagado">${m.diferencia > 0 ? 'Descuento' : 'Pagado de más'} ${$$m(Math.abs(m.diferencia))}</span>` : ''}</td>
-      <td><div class="acciones acc-mov">${abierto ? (m.estado === 'pendiente' ? `<button class="btn btn-chico btn-acento" data-subir="${m.id}">${ICO.camara}Cargar</button><button class="btn btn-chico" data-vincular="${m.id}">Vincular</button><button class="btn btn-chico" data-asiento="${m.id}">Asiento</button><button class="btn btn-chico btn-ghost" data-nolleva="${m.id}">No lleva</button>`
+      <td><div class="acciones acc-mov">${abierto ? (m.estado === 'pendiente' ? `<button class="btn btn-chico btn-acento" data-subir="${m.id}">${ICO.camara}Cargar</button><button type="button" class="ib ib-mas" data-mas="${m.id}" title="Otras opciones" aria-label="Otras opciones" aria-haspopup="menu">${ICO.mas}</button>
+          <div class="menu-mov" data-menu="${m.id}" role="menu" hidden><button role="menuitem" data-vincular="${m.id}">${ICO.link}Vincular con un ticket ya cargado</button><button role="menuitem" data-asiento="${m.id}">${ICO.book}Va por asiento</button><button role="menuitem" data-nolleva="${m.id}">${ICO.x}No lleva comprobante ni asiento</button></div>`
         : (m.tipo === 'consumo' || m.estado === 'sin_comprobante' ? `<button class="btn btn-chico btn-ghost" data-pend="${m.id}">Deshacer</button>` : '')) : ''}</div></td></tr>`).join('') || `<tr><td colspan="${abierto ? 7 : 6}" class="vacio">${filtro === 'pendiente' ? '<span class="grande">Todo conciliado</span>Cada consumo tiene su comprobante o va por asiento.' : 'Nada para mostrar.'}</td></tr>`;
     const recargar = (n) => { r = n; pintarResumen(el, n); };
     $$('[data-subir]', el).forEach(b => b.onclick = async () => {
       const tipo = await elegirTipoCarga(); if (!tipo) return;
       iniciarCarga(tipo, { medio: 'tc', movimiento_id: Number(b.dataset.subir), alTerminar: async (cid) => { recargar(await api('/api/resumenes/' + R.id)); if (cid) toast(`Cargado como #${cid} y vinculado`); } });
     });
+    // Menú "Otras opciones" de cada consumo: flota sobre la tabla (fixed) para que no lo corte el recuadro
+    const cerrarMenus = () => $$('.menu-mov', el).forEach(x => { x.hidden = true; });
+    $$('[data-mas]', el).forEach(b => b.onclick = (e) => {
+      e.stopPropagation();
+      const mm = $(`[data-menu="${b.dataset.mas}"]`, el); const abrir = mm.hidden;
+      cerrarMenus(); if (!abrir) return;
+      mm.hidden = false;
+      const rb = b.getBoundingClientRect(), w = mm.offsetWidth, h = mm.offsetHeight;
+      mm.style.left = Math.max(8, Math.min(rb.right - w, innerWidth - w - 8)) + 'px';
+      mm.style.top = (rb.bottom + 6 + h > innerHeight ? rb.top - h - 6 : rb.bottom + 6) + 'px';
+    });
+    $$('.menu-mov button', el).forEach(x => x.addEventListener('click', cerrarMenus));
+    if (!S.menuMovGlobal) { S.menuMovGlobal = true; document.addEventListener('click', (e) => { if (!e.target.closest('.menu-mov')) $$('.menu-mov').forEach(x => { x.hidden = true; }); }); addEventListener('scroll', () => $$('.menu-mov').forEach(x => { x.hidden = true; }), true); }
     $$('[data-vincular]', el).forEach(b => b.onclick = () => modalVincular(Number(b.dataset.vincular), async (n) => recargar(n)));
     // Propuesta (varios tickets del mismo comercio y día, o descuento): se confirma con un clic
     $$('[data-prop]', el).forEach(b => b.onclick = () => conBoton(b, async () => {
