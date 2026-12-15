@@ -709,7 +709,7 @@ async function vistaEscaneo() {
       ${esStandalone() ? '' : '<div class="esc-instalar" data-instalar></div>'}
       <h2 class="esc-h">Lo que cargaste</h2>
       <div id="esc-lista"><div class="vacio"><span class="cargando"></span></div></div>
-      <p class="esc-ver">versión 1.11.1</p>
+      <p class="esc-ver">versión 1.11.2</p>
     </main></div>`;
   $('#b-tema').onclick = alternarTema;
   // 1.10.1: el local es opcional (antes, sin local los botones no abrían la cámara)
@@ -1805,9 +1805,12 @@ function pintarResumen(el, r) {
   const bb = (sel, fn) => { const x = $(sel); if (x) x.onclick = () => conBoton(x, fn); };
   bb('#b-conc', async () => { pintarResumen(el, await api(`/api/resumenes/${R.id}/conciliar`, { method: 'POST' })); toast('Cruce actualizado'); });
   bb('#b-cerrar', async () => {
-    const sinCta = r.movimientos.filter(m => m.estado === 'sin_comprobante' && !m.cuenta).length;
-    const avisos = [T.pendientes ? `Quedan ${T.pendientes} consumo(s) sin comprobante.` : '', sinCta ? `${sinCta} de los que van por asiento no tienen cuenta: Cata la va a tener que elegir.` : ''].filter(Boolean);
-    if (avisos.length && !await confirmar(avisos.join('\n') + '\n¿Cerrar igual?')) return; pintarResumen(el, await api(`/api/resumenes/${R.id}/cerrar`, { method: 'POST' })); });
+    // 1.11.2: al cerrar, lo que sigue sin ticket pasa solo a "va por asiento" (con la cuenta sugerida donde hay)
+    const sug = r.sugerencias || {};
+    const sinCta = r.movimientos.filter(m => (m.estado === 'sin_comprobante' && !m.cuenta) || (m.estado === 'pendiente' && !sug[m.id])).length;
+    const avisos = [T.pendientes ? `Los ${T.pendientes} consumo(s) que siguen sin ticket pasan a "va por asiento". Si alguno no lleva (una cuota, por ejemplo), marcalo antes con "No lleva".` : '',
+      sinCta ? `${sinCta} de los que van por asiento quedan sin cuenta: Cata la va a tener que elegir.` : ''].filter(Boolean);
+    if (avisos.length && !await confirmar(avisos.join('\n\n') + '\n\n¿Cerrar el resumen?', { boton: 'Cerrar resumen' })) return; pintarResumen(el, await api(`/api/resumenes/${R.id}/cerrar`, { method: 'POST' })); });
   bb('#b-reabrir', async () => pintarResumen(el, await api(`/api/resumenes/${R.id}/reabrir`, { method: 'POST' })));
   bb('#b-releer-res', async () => pintarResumen(el, await api(`/api/resumenes/${R.id}/releer`, { method: 'POST', body: { forzar: true } })));
   bb('#b-ver-pdf', async () => { const w = window.open('', '_blank'); const res = await api(`/api/resumenes/${R.id}/archivo`, { raw: true }); const u = URL.createObjectURL(await res.blob()); if (w) w.location = u; else location.href = u; });
