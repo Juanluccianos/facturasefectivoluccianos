@@ -1845,7 +1845,8 @@ function panelDiferencias(r) {
   const filas = r.movimientos.filter(m => m.estado === 'conciliado' && Math.abs(Number(m.diferencia) || 0) >= 1);
   return `<h3 class="dif-t">Diferencias para Cata</h3>
     <div class="panel"><div class="panel-pad" style="display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between">
-      <p style="margin:0">El gasto se cargó por lo que dice cada ticket. Diferencia neta del resumen: <b>${$$m(Math.abs(D.neto))}</b> a <b>${D.neto >= 0 ? 'descuentos' : 'fletes'}</b>
+      <p style="margin:0 0 6px">Consumos con ticket donde la tarjeta cobró otra cosa: el gasto se cargó por el ticket y la diferencia se ajusta en el asiento de la tarjeta. <b>Al cerrar el resumen le llegan solas a Cata</b> en Asientos → Tarjetas (si se pagó menos van a Descuentos obtenidos, si se pagó más a Fletes).</p>
+      <p style="margin:0">Diferencia neta del resumen: <b>${$$m(Math.abs(D.neto))}</b> a <b>${D.neto >= 0 ? 'descuentos' : 'fletes'}</b>
         <span class="muted">(descuentos ${$$m(D.descuentos)}${D.de_mas ? ` − pagado de más ${$$m(D.de_mas)}` : ''})</span></p>
       <span class="acciones"><button class="btn btn-chico" id="b-dif-copiar">Copiar para Cata</button><button class="btn btn-chico" id="b-dif-csv">Excel</button></span></div>
       <div class="tabla-wrap"><table><thead><tr><th>Fecha</th><th>Consumo</th><th>Comprobante(s)</th><th class="num">Ticket</th><th class="num">Pagado</th><th class="num">Diferencia</th><th>Va a</th></tr></thead><tbody>
