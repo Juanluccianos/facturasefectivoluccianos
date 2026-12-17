@@ -119,6 +119,31 @@ const rapidaEnCurso = new Set();
 let rapidaRedibujo = null;
 function rapidaClave(path) { let u = ''; try { u = localStorage.getItem('herr_uid') || ''; } catch (e) { /* sin storage */ } return 'rapida:' + u + ':' + path; }
 function rapidaGuardar(k, d) { try { localStorage.setItem(k, JSON.stringify({ at: Date.now(), data: d })); } catch (e) { /* sin lugar: se ignora */ } }
+// ---------------------------------------------------------------------------
+//  Personas: nombre y apellido (como está cargado en el portal) en vez del mail. Se guarda en el
+//  navegador para que las pantallas abran al instante y se renueva por atrás al entrar.
+// ---------------------------------------------------------------------------
+const PERSONAS_K = 'personas_v1:' + location.host;
+let PERSONAS = (() => { try { return JSON.parse(localStorage.getItem(PERSONAS_K) || '{}') || {}; } catch (e) { return {}; } })();
+function persona(x) {
+  const s = String(x ?? '').trim();
+  if (!s) return '';
+  if (!s.includes('@')) return s === 'sistema' ? 'Sistema' : s;
+  const e = s.toLowerCase().replace(/#reemplazado-\d+$/, '');
+  if (PERSONAS[e]) return PERSONAS[e];
+  const yo = S.user;
+  if (yo && String(yo.email || '').toLowerCase() === e && yo.nombre && !String(yo.nombre).includes('@')) return yo.nombre;
+  return e.split('@')[0];
+}
+function cargarPersonas(alCambiar) {
+  return api('/api/personas').then(r => {
+    const nuevo = (r && r.personas) || {};
+    const cambio = JSON.stringify(nuevo) !== JSON.stringify(PERSONAS);
+    PERSONAS = nuevo;
+    try { localStorage.setItem(PERSONAS_K, JSON.stringify(nuevo)); } catch (e) { /* sin lugar */ }
+    if (cambio && alCambiar) alCambiar();
+  }).catch(() => null);
+}
 async function api(path, opts = {}) {
   const metodo = String(opts.method || 'GET').toUpperCase();
   if (metodo !== 'GET') {
@@ -610,7 +635,7 @@ async function adminConfig(el) {
 async function adminAuditoria(el) {
   const r = await api('/api/auditoria');
   el.innerHTML = `<div class="tabla-wrap tabla-scroll" style="max-height:65vh"><table><thead><tr><th>Cuándo</th><th>Quién</th><th>Entidad</th><th>Acción</th><th>Campo</th><th>Antes → Después</th></tr></thead><tbody>
-    ${r.auditoria.map(a => `<tr><td class="small mono">${fmtFH(a.ts)}</td><td class="small">${esc(a.usuario)}</td><td class="small">${a.entidad === 'factura' ? `<a href="#/factura/${esc(a.entidad_id)}">factura #${esc(a.entidad_id)}</a>` : esc([a.entidad, a.entidad_id].filter(x => x != null && x !== '').join(' ') || '—')}</td><td class="small">${esc(a.accion)}</td><td class="small mono">${esc(a.campo || '')}</td><td class="small mono">${esc(String(a.valor_anterior ?? '').slice(0, 80))} → ${esc(String(a.valor_nuevo ?? '').slice(0, 80))}</td></tr>`).join('')}
+    ${r.auditoria.map(a => `<tr><td class="small mono">${fmtFH(a.ts)}</td><td class="small">${esc(persona(a.usuario))}</td><td class="small">${a.entidad === 'factura' ? `<a href="#/factura/${esc(a.entidad_id)}">factura #${esc(a.entidad_id)}</a>` : esc([a.entidad, a.entidad_id].filter(x => x != null && x !== '').join(' ') || '—')}</td><td class="small">${esc(a.accion)}</td><td class="small mono">${esc(a.campo || '')}</td><td class="small mono">${esc(String(a.valor_anterior ?? '').slice(0, 80))} → ${esc(String(a.valor_nuevo ?? '').slice(0, 80))}</td></tr>`).join('')}
   </tbody></table></div>`;
 }
 
@@ -620,7 +645,7 @@ async function adminAuditoria(el) {
 
 async function vistaMiCuenta(el) {
   const inst = typeof bloqueInstalar === 'function' ? bloqueInstalar() : '';
-  el.innerHTML = `<div class="encabezado"><div><h1>Mi cuenta</h1><p>${esc(S.user.email)} · rol ${esc(S.user.rol)}</p></div></div>
+  el.innerHTML = `<div class="encabezado"><div><h1>Mi cuenta</h1><p>${esc(persona(S.user.email))} · ${esc(S.user.email)} · rol ${esc(S.user.rol)}</p></div></div>
     ${inst}
     <div class="panel panel-pad" style="max-width:560px"><h2 style="margin-bottom:12px">Usuario y contraseña</h2>
       <p class="muted">Usás el mismo usuario en todas las herramientas de Lucciano's. La contraseña y los permisos se manejan desde el portal.</p>
@@ -677,7 +702,7 @@ function chipsExc(s, max = 2) {
   return `<div class="chips">${l.slice(0, max).map(([c, sev]) => `<span class="badge ${tono(sev)}">${esc(motivoT(c))}</span>`).join('')}${l.length > max ? `<span class="tag">+${l.length - max}</span>` : ''}</div>`;
 }
 const MEDIOS = { efectivo: 'Efectivo', tc: 'Tarjeta corporativa' };
-const quienCargo = (x) => x === 'viaticos' ? 'app Viáticos' : String(x || '').split('@')[0];
+const quienCargo = (x) => x === 'viaticos' ? 'app Viáticos' : persona(x);
 const badgeMedio = (m, origen) => (origen === 'viatico' ? `<span class="badge b-viatico">Viático</span>` : '') + `<span class="badge ${m === 'tc' ? 'b-recibida' : 'b-warn'}">${m === 'tc' ? 'Tarjeta' : 'Efectivo'}</span>`;
 
 // ---------------------------------------------------------------------------
@@ -961,6 +986,8 @@ async function iniciar() {
   if (!S.token) return vistaLogin();
   try { const r = await api('/api/yo'); S.user = r.usuario; S.arca = r.arca_modo; } catch { return vistaLogin(); }
   cuentas().catch(() => null);
+  const sinNombres = !Object.keys(PERSONAS).length;
+  cargarPersonas(() => { if (sinNombres) router(); });
   await router();
 }
 window.addEventListener('hashchange', router);
@@ -1385,7 +1412,7 @@ async function vistaLista(el, modo) {
   const fl = $('#f-local'); if (fl) fl.onchange = () => { localF = fl.value; sessionStorage.setItem('cmp_local', localF); cargar(); };
   const bc = $('#b-csv'); if (bc) bc.onclick = () => descargarCsv(`comprobantes_${new Date().toISOString().slice(0, 10)}.csv`, [
     ['ID', 'Estado', 'Medio', 'CUIT', 'Comercio', 'Tipo', 'Número', 'Fecha', 'Moneda', 'Total', 'Cuenta', 'Denominación', 'Ref. Shares', 'Cargado por', 'Cargado'],
-    ...datos.map(c => [c.id, ESTADOS[c.estado] || c.estado, MEDIOS[c.medio_pago], c.cuit_emisor || '', c.razon_social_emisor || '', TIPOS[c.tipo_cbte_arca] || '', nroCbteC(c), c.fecha_emision || '', c.moneda || 'PES', String(c.total ?? '').replace('.', ','), c.cuenta || '', c.cuenta_denominacion || '', c.shares_ref || '', c.creado_por || '', c.creado_at || '']),
+    ...datos.map(c => [c.id, ESTADOS[c.estado] || c.estado, MEDIOS[c.medio_pago], c.cuit_emisor || '', c.razon_social_emisor || '', TIPOS[c.tipo_cbte_arca] || '', nroCbteC(c), c.fecha_emision || '', c.moneda || 'PES', String(c.total ?? '').replace('.', ','), c.cuenta || '', c.cuenta_denominacion || '', c.shares_ref || '', quienCargo(c.creado_por), c.creado_at || '']),
   ]);
   await cargar();
 }
@@ -1505,7 +1532,7 @@ function pintarComprobante(el, r) {
         ${d.ia?.modelo ? `<p class="small muted" style="margin-top:12px">Leído con ${esc(d.ia.modelo)}${d.ia.observaciones ? ' · ' + esc(d.ia.observaciones) : ''}</p>` : ''}
       </div></div>
       <div class="tab hidden" data-tab="hist"><div class="tabla-wrap"><table><thead><tr><th>Cuándo</th><th>Quién</th><th>Acción</th><th>Campo</th><th>Antes → Después</th></tr></thead><tbody>
-        ${r.auditoria.map(a => `<tr><td class="small mono">${fmtFH(a.ts)}</td><td class="small">${esc(a.usuario)}</td><td class="small">${esc(a.accion)}</td><td class="small mono">${esc(a.campo || '')}</td><td class="small mono">${esc(a.valor_anterior ?? '')} → ${esc(a.valor_nuevo ?? '')}</td></tr>`).join('') || '<tr><td colspan="5" class="vacio">Sin movimientos.</td></tr>'}
+        ${r.auditoria.map(a => `<tr><td class="small mono">${fmtFH(a.ts)}</td><td class="small">${esc(persona(a.usuario))}</td><td class="small">${esc(a.accion)}</td><td class="small mono">${esc(a.campo || '')}</td><td class="small mono">${esc(a.valor_anterior ?? '')} → ${esc(a.valor_nuevo ?? '')}</td></tr>`).join('') || '<tr><td colspan="5" class="vacio">Sin movimientos.</td></tr>'}
       </tbody></table></div></div>
       </section>
       ${bots.length ? `<div class="barra-acciones">${bots.map(([bid, html, cls]) => `<button class="btn ${cls}" id="${bid}">${html}</button>`).join('')}</div>` : ''}
@@ -1689,7 +1716,7 @@ async function vistaResumenes(el) {
       <div class="acciones"><button class="btn btn-acento" id="b-subir-res">${ICO.upload}Subir resumen</button></div></div>
     ${s.n ? `<a class="panel panel-pad aviso-pagos" href="#/comprobantes">${ICO.info}<span>${pl(s.n, 'comprobante', 'comprobantes')} de tarjeta (${$$m(s.monto)}) todavía no aparecen en ningún resumen: se cruzan automáticamente cuando subas el próximo.</span>${ICO.arrow}</a>` : ''}
     <div class="panel"><div class="tabla-wrap"><table><thead><tr><th>Resumen</th><th>Cierre</th><th>Estado</th><th>Consumos</th><th>Con comprobante</th><th>Faltan</th><th class="num">Saldo</th></tr></thead><tbody>
-    ${r.resumenes.map(x => `<tr class="click" data-id="${x.id}"><td><b>${esc([x.banco, x.tarjeta].filter(Boolean).join(' · ') || 'Resumen #' + x.id)}</b><small class="sub-celda">subido por ${esc(String(x.creado_por || '').split('@')[0])} · ${fmtFH(x.creado_at)}</small></td>
+    ${r.resumenes.map(x => `<tr class="click" data-id="${x.id}"><td><b>${esc([x.banco, x.tarjeta].filter(Boolean).join(' · ') || 'Resumen #' + x.id)}</b><small class="sub-celda">subido por ${esc(persona(x.creado_por))} · ${fmtFH(x.creado_at)}</small></td>
       <td class="mono">${fmtF(x.fecha_cierre)}</td><td>${x.estado === 'abierto' ? '<span class="badge b-acc">Abierto</span>' : x.estado === 'cerrado' ? '<span class="badge b-cargada">Cerrado</span>' : x.estado === 'leyendo' ? '<span class="badge b-recibida">Leyendo</span>' : `<span class="badge b-critica">No se pudo leer</span><small class="sub-celda">${esc(trunc(x.error_proceso || '', 80))}</small>`}</td>
       <td>${x.consumos}</td><td>${x.conciliados}</td><td>${x.pendientes ? `<b class="txt-neg">${x.pendientes}</b>` : '0'}</td><td class="num">${$$m(x.saldo_pesos)}</td></tr>`).join('') || '<tr><td colspan="7" class="vacio">Todavía no se subió ningún resumen.</td></tr>'}
     </tbody></table></div></div>`;
