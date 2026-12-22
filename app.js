@@ -670,6 +670,8 @@ const MOTIVOS = {
   TIPO: ['Tipo desconocido', 'Revisá el tipo de comprobante.'],
   SIN_FECHA: ['Falta la fecha', 'Cargá la fecha del comprobante.'],
   FECHA: ['Fecha rara', 'La fecha es futura: revisala.'],
+  FECHA_DUDOSA: ['Fecha dudosa', 'Podría tener el día y el mes dados vuelta: verificala contra el comprobante.'],
+  FECHA_CORREGIDA: ['Fecha corregida', 'La lectura había dado vuelta el día y el mes.'],
   FECHA_VIEJA: ['Comprobante viejo', 'Revisá el período.'],
   SIN_NUMERO: ['Falta el número', 'Cargá el punto de venta y el número.'],
   SIN_TOTAL: ['Falta el total', 'Cargá el total.'],
