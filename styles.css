@@ -862,3 +862,6 @@ html, body { touch-action: manipulation; }
   .desc-linea { justify-content: flex-end; }
   .desc-1 { white-space: normal; text-align: right; }
 }
+
+/* Textos de encabezado y descripciones a todo el ancho (sin cortarse a media pantalla) */
+.encabezado p, .bienv p, .hero p, .cfg-row .d, .titular, .aviso-puesto { max-width: none; }
