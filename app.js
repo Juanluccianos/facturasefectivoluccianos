@@ -435,7 +435,7 @@ async function actualizar() {
       await reg.update().catch(() => null);
       if (reg.waiting || reg.installing) { location.reload(); return; }
     }
-    S.cnt = null; S.cuentas = null;
+    S.cnt = null; S.cuentas = null; S.cuentasTodas = null;
     await router();
     toast('Actualizado');
   } finally { const x = $('#b-actualizar'); if (x) x.classList.remove('girando'); }
@@ -1677,7 +1677,7 @@ function asientoHtml(m, sug) {
   return `<small class="sub-celda txt-neg">Falta la cuenta${sug ? ` · la última vez: ${esc(sug.codigo)} ${esc(sug.denominacion)}` : ''}</small>${m.obs ? `<small class="sub-celda"><i>${esc(m.obs)}</i></small>` : ''}`;
 }
 async function cuentasTodas() {
-  if (!S.cuentasTodas) S.cuentasTodas = (await api('/api/cuentas?todas=1')).cuentas || [];
+  if (!S.cuentasTodas) S.cuentasTodas = (await api('/api/cuentas?todas=1&asiento=1')).cuentas || [];   // conceptos + plan contable
   return S.cuentasTodas;
 }
 async function modalAsiento(m, sug, accion, alTerminar) {
@@ -1847,12 +1847,11 @@ function pintarResumen(el, r) {
       const nombre = (v) => ctas.find(c => String(c.codigo_concepto) === String(v).trim())?.denominacion || '';
       $$('[data-mcta]', el).forEach(inp => {
         inp.onfocus = () => { inp.dataset.ant = inp.value; };
-        inp.oninput = () => { const d = $(`[data-mden="${inp.dataset.mcta}"]`); if (d) d.textContent = nombre(inp.value) || (inp.value ? 'No está en el plan' : 'Sin cuenta'); };
+        inp.oninput = () => { const d = $(`[data-mden="${inp.dataset.mcta}"]`); if (d) { d.textContent = nombre(inp.value) || (inp.value ? 'No está en el plan' : 'Sin cuenta'); d.title = nombre(inp.value); } };
         inp.onchange = async () => {
           const v = inp.value.trim();
           if (v === (inp.dataset.ant || '')) return;
           if (v && !nombre(v)) { toast(`La cuenta ${v} no está en el plan`, true); inp.value = inp.dataset.ant || ''; inp.oninput(); return; }
-          inp.disabled = true;
           // Se guarda por detrás: la fila ya muestra la cuenta y se puede seguir con la siguiente
           const mv = r.movimientos.find(x => String(x.id) === inp.dataset.mcta); const ant = inp.dataset.ant || '';
           Object.assign(mv, { cuenta: v ? Number(v) : null, cuenta_denominacion: v ? nombre(v) : null }); inp.dataset.ant = v;
@@ -2125,7 +2124,7 @@ async function adminCuentas(el) {
     ${r.cuentas.map(c => `<tr data-txt="${esc((c.codigo_concepto + ' ' + c.denominacion).toLowerCase())}"><td><input type="checkbox" data-cta="${c.codigo_concepto}" ${c.usable_gasto ? 'checked' : ''}></td><td class="mono">${c.codigo_concepto}</td><td>${esc(c.denominacion)}</td></tr>`).join('')}</tbody></table></div>`;
   $('#qc', el).oninput = (e) => { const q = e.target.value.toLowerCase(); $$('#tbc tr', el).forEach(tr => tr.classList.toggle('hidden', !tr.dataset.txt.includes(q))); };
   $$('[data-cta]', el).forEach(c => c.onchange = () => api('/api/cuentas/' + c.dataset.cta, { method: 'PUT', body: { usable_gasto: c.checked } }).then(() => { S.cuentas = null; }).catch(e => toast(e.message, true)));
-  $('#b-sync', el).onclick = () => conBoton($('#b-sync', el), async () => { const x = await api('/api/cuentas/sincronizar', { method: 'POST' }); toast(`${x.cantidad} cuentas sincronizadas`); S.cuentas = null; adminCuentas(el); });
+  $('#b-sync', el).onclick = () => conBoton($('#b-sync', el), async () => { const x = await api('/api/cuentas/sincronizar', { method: 'POST' }); toast(`${x.cantidad} cuentas sincronizadas`); S.cuentas = null; S.cuentasTodas = null; adminCuentas(el); });
 }
 const DIAS_SEMANA = [];
 const CFG_UI = [
