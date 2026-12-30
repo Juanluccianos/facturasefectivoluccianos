@@ -25,14 +25,10 @@
 // ---------------------------------------------------------------------------
 //  Estado y utilidades
 // ---------------------------------------------------------------------------
-const API = (() => {
-  // ?api=http://localhost:8787 permite apuntar a otro Worker (pruebas)
-  try {
-    const q = new URLSearchParams(location.search).get('api');
-    if (q) localStorage.setItem('gastos_api', q);
-    return (localStorage.getItem('gastos_api') || window.GASTOS_API).replace(/\/$/, '');
-  } catch { return String(window.GASTOS_API).replace(/\/$/, ''); }
-})();
+// La dirección del servidor es fija: no se puede cambiar desde un link ni queda guardada en el navegador.
+// Se borra la que pudo haber quedado de versiones anteriores.
+try { localStorage.removeItem('gastos_api'); } catch (e) { /* sin storage */ }
+const API = String(window.GASTOS_API).replace(/\/$/, '');
 
 // Login único: la sesión viene del portal de Herramientas (Worker acceso-api)
 const PORTAL = 'https://herramientas.luccianos.com.ar';
@@ -279,8 +275,10 @@ async function leerPlanilla(file) {
   const wb = XLSX.read(await file.arrayBuffer(), { type: 'array' });
   return XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header: 1, raw: false, defval: '' });
 }
+// Un texto que empieza con = + - @ Excel lo toma como fórmula: se le antepone un apóstrofo. Los números quedan igual
+const celdaCsv = (v) => { const s = String(v ?? ''); return `"${(/^([=+@\t\r]|-.)/.test(s) && !/^[+-]?[\d.,]+ ?%?$/.test(s) ? "'" + s : s).replace(/"/g, '""')}"`; };
 function descargarCsv(nombre, filas) {
-  const csv = filas.map(f => f.map(v => `"${String(v ?? '').replace(/"/g, '""')}"`).join(';')).join('\r\n');
+  const csv = filas.map(f => f.map(celdaCsv).join(';')).join('\r\n');
   const a = document.createElement('a');
   a.href = URL.createObjectURL(new Blob(['﻿' + csv], { type: 'text/csv;charset=utf-8' }));
   a.download = nombre;
@@ -471,7 +469,7 @@ function cargarPdfjs() {
   if (window.pdfjsLib) return Promise.resolve(window.pdfjsLib);
   if (!_pdfjsCarga) _pdfjsCarga = new Promise((ok, mal) => {
     const sc = document.createElement('script');
-    sc.src = PDFJS + 'pdf.min.js';
+    sc.src = PDFJS + 'pdf.min.js'; sc.integrity = 'sha384-/1qUCSGwTur9vjf/z9lmu/eCUYbpOTgSjmpbMQZ1/CtX2v/WcAIKqRv+U1DUCG6e'; sc.crossOrigin = 'anonymous';
     sc.onload = () => { window.pdfjsLib.GlobalWorkerOptions.workerSrc = PDFJS + 'pdf.worker.min.js'; ok(window.pdfjsLib); };
     sc.onerror = () => { _pdfjsCarga = null; mal(new Error('no cargó pdf.js')); };
     document.head.appendChild(sc);
@@ -515,7 +513,7 @@ async function mostrarPdf() {
   try { pdfjs = await cargarPdfjs(); }
   catch { cont.innerHTML = `<iframe src="${S.pdfUrl}#view=FitH&navpanes=0" title="PDF de la factura"></iframe>`; cont.classList.add('con-iframe'); return; }
   try {
-    const doc = await pdfjs.getDocument({ data: S.pdfBytes.slice() }).promise;
+    const doc = await pdfjs.getDocument({ data: S.pdfBytes.slice(), isEvalSupported: false }).promise;
     if (!cont.isConnected) return;
     cont.innerHTML = '';
     const ancho = Math.max(280, cont.clientWidth - 24) * S.pdfZoom;
@@ -1069,7 +1067,7 @@ let _zxingCarga = null;
 function cargarZXing() {
   if (window.ZXingWASM) return Promise.resolve(window.ZXingWASM);
   if (!_zxingCarga) _zxingCarga = new Promise((ok, mal) => {
-    const sc = document.createElement('script'); sc.src = ZXING_URL;
+    const sc = document.createElement('script'); sc.src = ZXING_URL; sc.integrity = 'sha384-QC47FHUZO+87u+i1QFMWvAoMht+5U93AEmyo0I+tluiuxSUcR0G02y4UmyeNbXd4'; sc.crossOrigin = 'anonymous';
     sc.onload = () => ok(window.ZXingWASM); sc.onerror = () => { _zxingCarga = null; mal(new Error('no cargó zxing')); };
     document.head.appendChild(sc);
   });
@@ -1104,7 +1102,7 @@ async function buscarQR(fuente) {   // fuente: <canvas> o <img>
 async function qrDePdf(blob) {
   try {
     const pdfjs = await cargarPdfjs();
-    const doc = await pdfjs.getDocument({ data: new Uint8Array(await blob.arrayBuffer()) }).promise;
+    const doc = await pdfjs.getDocument({ data: new Uint8Array(await blob.arrayBuffer()), isEvalSupported: false }).promise;
     const paginas = [...new Set([1, doc.numPages])];
     for (const n of paginas) {   // 1) el QR como link dentro del PDF (lo más común)
       const anots = await (await doc.getPage(n)).getAnnotations().catch(() => []);
