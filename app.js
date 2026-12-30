@@ -691,6 +691,7 @@ const MOTIVOS = {
   QR_INCONSISTENTE: ['QR distinto de lo leído', 'Se usaron los datos del QR de ARCA: verificalos contra el comprobante.'],
   ILEGIBLE: ['Se lee mal', 'Verificá CUIT, número y total contra la imagen o volvé a escanearlo.'],
   VIATICO_TOTAL: ['Total distinto al rendido', 'Lo que rindió el supervisor no coincide con el comprobante.'],
+  VIATICO_CORREGIDO: ['Viático corregido', 'El supervisor lo modificó después de enviarlo: compará con la imagen.'],
   VIATICO_DATOS: ['Datos del supervisor', 'Se tomaron los datos que confirmó el supervisor en Viáticos.'],
   IA_MODELO: ['Lectura automática', ''],
 };
